@@ -66,6 +66,38 @@ def test_image_runs_the_service_as_nobody_without_pip():
     assert "opa check --strict /opt/tes-authz/policy /opt/tes-authz/system" in runs
 
 
+def test_os_packages_are_upgraded_hardened_and_permanently():
+    """The OS packages are upgraded at build time, failing instead of silently skipping.
+
+    A permanent step (as in FOCA's `docker/Dockerfile`), not a temporary
+    fix: the build fails if an index can't be fetched, installs updates that
+    need new packages, keeps modified configuration files without a prompt,
+    and fails if updates are still kept back. The apt lists are removed.
+    """
+    assert "TEMPORARY" not in DOCKERFILE.read_text()
+    instructions = _instructions()
+    runs = [args for keyword, args in instructions if keyword == "RUN"]
+    upgrades = [args for args in runs if "apt-get upgrade" in args]
+    assert len(upgrades) == 1, "exactly one OS upgrade step"
+    step = re.sub(r"\s+", " ", upgrades[0])
+    for part in (
+        "apt-get update --error-on=any",
+        "DEBIAN_FRONTEND=noninteractive",
+        "apt-get upgrade -y --with-new-pkgs --no-install-recommends",
+        "-o Dpkg::Options::=--force-confdef",
+        "-o Dpkg::Options::=--force-confold",
+        'simulation="$(apt-get -s dist-upgrade)"',
+        "grep '^Inst '",
+        "exit 1",
+        "rm -rf /var/lib/apt/lists/*",
+    ):
+        assert part in step, part
+    # First, so that every later layer is built on the upgraded OS
+    assert runs[0] == upgrades[0], "the OS upgrade is the first RUN step"
+    keywords = [keyword for keyword, _ in instructions]
+    assert keywords.index("RUN") < keywords.index("COPY")
+
+
 def test_copied_files_exist_and_are_the_only_build_context():
     """Every COPY source exists and `.dockerignore` re-includes exactly those."""
     sources: list[str] = []

@@ -14,21 +14,39 @@
 # <image>`, first `Digest:`); bump the versions together with
 # `compose.yaml`. The digest of the Python image may be newer than the one
 # in `deploy/kubernetes/tes-authz.yaml` (same tag, rebuilt with fixes).
-# Accepted scan findings are in `.trivyignore.yaml`.
+# The OS packages are upgraded when the image is built (below), so an
+# image may have newer packages than its Python image. Accepted scan
+# findings are in `.trivyignore.yaml`.
 
 FROM docker.io/openpolicyagent/opa:1.22.4-static@sha256:12cecac5a174368f7d3f09d3a19d040ebe0c91d576e520335ae7a985a26e39d3 AS opa
 
-FROM docker.io/library/python:3.13.18-slim@sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50
+FROM docker.io/library/python:3.13.18-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 
-# TEMPORARY, remove before the next release (D-435: no temporary apt fixes
-# in release images). The Python image (digest above, checked 2026-11-25)
-# still ships libzstd1 1.5.7+dfsg-1 (CVE-2026-124851, HIGH, fixed in
-# 1.5.7+dfsg-1+deb13u1), which fails the image scan of every PR. Once
-# upstream rebuilds the tag with the fix, bump the digest above and
-# delete this step.
-RUN apt-get update \
-    && apt-get upgrade --yes --no-install-recommends \
-    && rm -rf /var/lib/apt/lists/*
+# Install the Debian updates available at build time (e.g., from
+# `trixie-security`), which the pinned Python image gets only once upstream
+# rebuilds it and the digest above is bumped (e.g., libzstd1 for
+# CVE-2026-124851, still in the image of 2026-11-28); rebuilds of the same
+# commit may thus get newer OS packages. As in FOCA's `docker/Dockerfile`:
+# the build fails if an index can't be fetched, which would otherwise leave
+# the packages as they are, silently; updates that need new packages are
+# installed, too (without recommended ones), instead of being kept back;
+# configuration files modified in the base image keep their version, without
+# a prompt; and the build fails if updates are still kept back (e.g., as
+# they would remove packages, which needs a decision), listing them, instead
+# of leaving them out silently, or if they can't be listed (the output of
+# the simulation is kept first, as `sh` has no `pipefail`, so that a failing
+# simulation is not taken for no updates)
+RUN apt-get update --error-on=any && \
+    DEBIAN_FRONTEND=noninteractive \
+        apt-get upgrade -y --with-new-pkgs --no-install-recommends \
+            -o Dpkg::Options::=--force-confdef \
+            -o Dpkg::Options::=--force-confold && \
+    simulation="$(apt-get -s dist-upgrade)" && \
+    if printf '%s\n' "${simulation}" | grep '^Inst '; then \
+        echo "Updates kept back (listed above), see Dockerfile" >&2; \
+        exit 1; \
+    fi && \
+    rm -rf /var/lib/apt/lists/*
 
 # The service is standard-library only: no installer in the image (pip
 # would only widen what the image scan reports and what an attacker could

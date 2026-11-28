@@ -4,6 +4,8 @@ The image `docker.io/elixircloud/tes-authz` is the OPA reference decision servic
 
 Releases tag the image with the version (e.g. `0.1.0`, no `v`), sign it and attest its build provenance; nothing is tagged `latest`. The policy in an image is that of its release, so a new policy means a new image. To try a commit between releases, build it from a checkout: `docker build -t tes-authz .`. The [release notes](releases/0.1.0.md) list what each release brings.
 
+The image is built on a Python image pinned by digest, and the build installs the Debian updates available at that time, so an image has the fixes of OS packages even before the Python image is rebuilt with them. Rebuilds of the same commit may thus get newer OS packages; a release image is built once, so pin it by digest (see [Verify an image](#verify-an-image)). The build fails rather than leave updates out: if a package index can't be fetched, or if an update is kept back (e.g. as it would remove a package).
+
 ## What runs
 
 The entry point (`shims/opa_service.py`) checks that the policy data is a JSON object, starts OPA with the policy of the image and that data, waits until OPA is healthy, and then serves the front:
