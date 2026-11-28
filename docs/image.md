@@ -85,6 +85,12 @@ In the pod of the TES API, the TES reaches the service on loopback, so no Servic
 
 The TES fails closed (503) while the service isn't ready. The TES's decision service URL is then `http://127.0.0.1:8090/access/v1/evaluation`. A change of the policy data takes effect when the container restarts (restart the pod after changing the ConfigMap).
 
+## OS packages
+
+The image is built on a Python image pinned by digest, and the build installs the Debian updates available at that time, so an image has the fixes of OS packages even before the Python image is rebuilt with them. Rebuilds of the same commit may thus get newer OS packages. A release image is built once: pin the digest of its release, which the commands below verify. The build fails rather than leave updates out: if a package index can't be fetched, or if an update is kept back (e.g. as it would remove a package).
+
+The [Kubernetes manifest](operators.md#kubernetes) runs the Python image as it is, without this upgrade: its OS packages are those of the digest it pins.
+
 ## Verify an image
 
 Each release image is signed with Sigstore (keyless, by the release workflow) and has a GitHub build provenance attestation:

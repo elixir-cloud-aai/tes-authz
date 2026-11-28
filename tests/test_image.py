@@ -66,6 +66,47 @@ def test_image_runs_the_service_as_nobody_without_pip():
     assert "opa check --strict /opt/tes-authz/policy /opt/tes-authz/system" in runs
 
 
+def test_os_packages_are_upgraded_hardened_and_permanently():
+    """The OS packages are upgraded at build time, failing instead of silently skipping.
+
+    As in FOCA's `docker/Dockerfile`: the build fails if an index can't be
+    fetched, installs updates that need new packages, keeps modified
+    configuration files without a prompt, and fails if updates are still
+    kept back (checked while the lists are still there). The commands are
+    joined with `&&`, so that a failing one fails the build, and the apt
+    lists are removed last.
+    """
+    instructions = _instructions()
+    upgrades = [i for i, (keyword, args) in enumerate(instructions) if keyword == "RUN" and "apt-get upgrade" in args]
+    assert len(upgrades) == 1, "exactly one OS upgrade step"
+    step = re.sub(r"\s+", " ", instructions[upgrades[0]][1])
+    commands = step.split(" && ")
+    expected = [
+        ("apt-get update --error-on=any", "fail if an index can't be fetched"),
+        ("--with-new-pkgs", "install updates that need new packages"),
+        ("--force-confold", "keep modified configuration files without a prompt"),
+        ('simulation="$(apt-get -s dist-upgrade)"', "list what is still kept back"),
+        ("grep '^Inst '", "fail if updates are kept back"),
+        ("rm -rf /var/lib/apt/lists/*", "remove the lists, last"),
+    ]
+    positions = []
+    for fragment, why in expected:
+        found = [i for i, command in enumerate(commands) if fragment in command]
+        assert found, f"{fragment!r} missing or not joined with &&: {why}"
+        positions.append(found[0])
+    update, upgrade, confold, simulation, check, cleanup = positions
+    assert update < upgrade == confold < simulation < check < cleanup, "separate commands, in the order above"
+    assert commands[simulation] == 'simulation="$(apt-get -s dist-upgrade)"', "a failing simulation fails the build"
+    assert re.search(r"^if printf .*grep '\^Inst '; then .*?; exit 1; fi$", commands[check]), "kept-back updates exit 1"
+    assert "||" not in step, "no command's failure is ignored"
+    others = [command for i, command in enumerate(commands) if i != check]
+    assert not any(";" in command for command in others), "commands are joined with && only"
+    # Before the service's files, so that their layers are built on the
+    # upgraded OS
+    copies = [i for i, (keyword, _) in enumerate(instructions) if keyword == "COPY"]
+    assert upgrades[0] < copies[0]
+
+
 def test_copied_files_exist_and_are_the_only_build_context():
     """Every COPY source exists and `.dockerignore` re-includes exactly those."""
     sources: list[str] = []
