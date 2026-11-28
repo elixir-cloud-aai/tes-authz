@@ -52,6 +52,13 @@ come from `dev` (`.github/workflows/release.yml`), as pre-releases until
    creates the GitHub release. Pushing and tagging the image need approval
    in the `release` environment.
 
+The image build installs the Debian updates available at that time (see
+[OS packages](image.md#os-packages)), so a build of an unchanged commit, in
+CI or in a release, can fail when the Debian archive changes: if a package
+index can't be fetched (re-run later) or if an update is kept back (the
+build lists it; decide on the package in a pull request, or bump the
+Python image's digest once upstream has rebuilt it).
+
 Released images and tags don't change: if a release fails after the image
 was tagged, release a new patch version. To test the workflow in a fork,
 set the fork's repository variable `DOCKERHUB_ORG` to a Docker Hub

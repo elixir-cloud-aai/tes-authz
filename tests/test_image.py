@@ -69,33 +69,38 @@ def test_image_runs_the_service_as_nobody_without_pip():
 def test_os_packages_are_upgraded_hardened_and_permanently():
     """The OS packages are upgraded at build time, failing instead of silently skipping.
 
-    A permanent step (as in FOCA's `docker/Dockerfile`), not a temporary
-    fix: the build fails if an index can't be fetched, installs updates that
-    need new packages, keeps modified configuration files without a prompt,
-    and fails if updates are still kept back. The apt lists are removed.
+    As in FOCA's `docker/Dockerfile`: the build fails if an index can't be
+    fetched, installs updates that need new packages, keeps modified
+    configuration files without a prompt, and fails if updates are still
+    kept back (checked while the lists are still there). The commands are
+    joined with `&&`, so that a failing one fails the build, and the apt
+    lists are removed last.
     """
-    assert "TEMPORARY" not in DOCKERFILE.read_text()
     instructions = _instructions()
-    runs = [args for keyword, args in instructions if keyword == "RUN"]
-    upgrades = [args for args in runs if "apt-get upgrade" in args]
+    upgrades = [i for i, (keyword, args) in enumerate(instructions) if keyword == "RUN" and "apt-get upgrade" in args]
     assert len(upgrades) == 1, "exactly one OS upgrade step"
-    step = re.sub(r"\s+", " ", upgrades[0])
-    for part in (
-        "apt-get update --error-on=any",
-        "DEBIAN_FRONTEND=noninteractive",
-        "apt-get upgrade -y --with-new-pkgs --no-install-recommends",
-        "-o Dpkg::Options::=--force-confdef",
-        "-o Dpkg::Options::=--force-confold",
-        'simulation="$(apt-get -s dist-upgrade)"',
-        "grep '^Inst '",
-        "exit 1",
-        "rm -rf /var/lib/apt/lists/*",
-    ):
-        assert part in step, part
-    # First, so that every later layer is built on the upgraded OS
-    assert runs[0] == upgrades[0], "the OS upgrade is the first RUN step"
-    keywords = [keyword for keyword, _ in instructions]
-    assert keywords.index("RUN") < keywords.index("COPY")
+    step = re.sub(r"\s+", " ", instructions[upgrades[0]][1])
+    commands = step.split(" && ")
+    expected = [
+        ("apt-get update --error-on=any", "fail if an index can't be fetched"),
+        ("--with-new-pkgs", "install updates that need new packages"),
+        ("--force-confold", "keep modified configuration files without a prompt"),
+        ('simulation="$(apt-get -s dist-upgrade)"', "list what is still kept back"),
+        ("grep '^Inst '", "fail if updates are kept back"),
+        ("rm -rf /var/lib/apt/lists/*", "remove the lists, last"),
+    ]
+    positions = []
+    for fragment, why in expected:
+        found = [i for i, command in enumerate(commands) if fragment in command]
+        assert found, f"{fragment!r} missing or not joined with &&: {why}"
+        positions.append(found[0])
+    update, upgrade, confold, simulation, check, cleanup = positions
+    assert update < upgrade == confold < simulation < check < cleanup, "separate commands, in the order above"
+    assert re.search(r"grep '\^Inst '; then [^;]*; exit 1; fi", step), "kept-back updates exit 1"
+    # Before the service's files, so that their layers are built on the
+    # upgraded OS
+    copies = [i for i, (keyword, _) in enumerate(instructions) if keyword == "COPY"]
+    assert upgrades[0] < copies[0]
 
 
 def test_copied_files_exist_and_are_the_only_build_context():

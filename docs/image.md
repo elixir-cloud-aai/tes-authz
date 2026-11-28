@@ -4,8 +4,6 @@ The image `docker.io/elixircloud/tes-authz` is the OPA reference decision servic
 
 Releases tag the image with the version (e.g. `0.1.0`, no `v`), sign it and attest its build provenance; nothing is tagged `latest`. The policy in an image is that of its release, so a new policy means a new image. To try a commit between releases, build it from a checkout: `docker build -t tes-authz .`. The [release notes](releases/0.1.0.md) list what each release brings.
 
-The image is built on a Python image pinned by digest, and the build installs the Debian updates available at that time, so an image has the fixes of OS packages even before the Python image is rebuilt with them. Rebuilds of the same commit may thus get newer OS packages; a release image is built once, so pin it by digest (see [Verify an image](#verify-an-image)). The build fails rather than leave updates out: if a package index can't be fetched, or if an update is kept back (e.g. as it would remove a package).
-
 ## What runs
 
 The entry point (`shims/opa_service.py`) checks that the policy data is a JSON object, starts OPA with the policy of the image and that data, waits until OPA is healthy, and then serves the front:
@@ -86,6 +84,12 @@ In the pod of the TES API, the TES reaches the service on loopback, so no Servic
 ```
 
 The TES fails closed (503) while the service isn't ready. The TES's decision service URL is then `http://127.0.0.1:8090/access/v1/evaluation`. A change of the policy data takes effect when the container restarts (restart the pod after changing the ConfigMap).
+
+## OS packages
+
+The image is built on a Python image pinned by digest, and the build installs the Debian updates available at that time, so an image has the fixes of OS packages even before the Python image is rebuilt with them. Rebuilds of the same commit may thus get newer OS packages. A release image is built once: pin the digest of its release, which the commands below verify. The build fails rather than leave updates out: if a package index can't be fetched, or if an update is kept back (e.g. as it would remove a package).
+
+The [Kubernetes manifest](operators.md#kubernetes) runs the Python image as it is, without this upgrade: its OS packages are those of the digest it pins.
 
 ## Verify an image
 

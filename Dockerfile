@@ -25,8 +25,8 @@ FROM docker.io/library/python:3.13.18-slim@sha256:168d3a5d10f2152f8e8d77b6843ac8
 # Install the Debian updates available at build time (e.g., from
 # `trixie-security`), which the pinned Python image gets only once upstream
 # rebuilds it and the digest above is bumped (e.g., libzstd1 for
-# CVE-2026-124851, still in the image of 2026-11-28); rebuilds of the same
-# commit may thus get newer OS packages. As in FOCA's `docker/Dockerfile`:
+# CVE-2026-124851 in 2026-11); rebuilds of the same commit may thus get
+# newer OS packages (see `docs/image.md`). As in FOCA's `docker/Dockerfile`:
 # the build fails if an index can't be fetched, which would otherwise leave
 # the packages as they are, silently; updates that need new packages are
 # installed, too (without recommended ones), instead of being kept back;
