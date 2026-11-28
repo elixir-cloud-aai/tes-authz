@@ -76,3 +76,5 @@ nav:
       - Testing: testing.md
       - Findings: findings.md
   - Contributing: contributing.md
+  - Releases:
+      - "0.1.0": releases/0.1.0.md

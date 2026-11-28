@@ -2,7 +2,7 @@
 
 The image `docker.io/elixircloud/tes-authz` is the OPA reference decision service in one container: OPA, the AuthZEN front (`shims/opa_front.py`) and the reference policy (`engines/opa/policy/`) of the release it is built from. It holds no policy data and no settings: you mount your copy of the policy data and set the rest in the environment. It is meant to run next to a TES, e.g. as a sidecar of the TES API pod, or on its own, like the [Kubernetes manifest](operators.md#kubernetes).
 
-Releases tag the image with the version (`0.2.0`, no `v`), sign it and attest its build provenance; nothing is tagged `latest`. The policy in an image is that of its release, so a new policy means a new image. Until the first release, build it from a checkout: `docker build -t tes-authz .`.
+Releases tag the image with the version (e.g. `0.1.0`, no `v`), sign it and attest its build provenance; nothing is tagged `latest`. The policy in an image is that of its release, so a new policy means a new image. To try a commit between releases, build it from a checkout: `docker build -t tes-authz .`. The [release notes](releases/0.1.0.md) list what each release brings.
 
 ## What runs
 

@@ -56,6 +56,13 @@ The documentation is at <https://tes-authz.readthedocs.io> (sources in
 - [Testing][docs-testing]: test layers and golden requests
 - [Findings][docs-findings]: spec claims checked against running software
 - [Contributing][docs-contributing]: the development workflow
+- [Release notes][docs-releases]: what each release brings
+
+## Citation
+
+If you use TES AuthZ, please cite it with the metadata in
+[`CITATION.cff`](CITATION.cff): on GitHub, "Cite this repository" in the
+sidebar of the repository formats it as APA or BibTeX.
 
 ## Contributing
 
@@ -81,3 +88,4 @@ guide][docs-contributing] and mind our [code of conduct][code-of-conduct].
 [docs-testing]: <https://tes-authz.readthedocs.io/en/latest/testing/>
 [docs-findings]: <https://tes-authz.readthedocs.io/en/latest/findings/>
 [docs-contributing]: <https://tes-authz.readthedocs.io/en/latest/contributing/>
+[docs-releases]: <https://tes-authz.readthedocs.io/en/latest/releases/0.1.0/>
