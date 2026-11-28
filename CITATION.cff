@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+message: >-
+  If you use this software, please cite it using the metadata from this file.
+title: TES AuthZ
+abstract: >-
+  TES AuthZ holds tes-authzen, a specification for authorizing requests to
+  GA4GH Task Execution Service (TES) implementations: a TES asks an external
+  decision service, over AuthZEN 1.0, whether a caller may create, read, list
+  or cancel tasks, so that access policy lives in one place instead of in
+  every TES. Around the specification, it holds reference decision services
+  for OPA and OpenFGA, the shims they need, a conformance harness for TES
+  implementations, and a container image of the OPA decision service to run
+  next to a TES.
+type: software
+authors:
+  - given-names: Alexander
+    family-names: Kanitz
+    orcid: "https://orcid.org/0000-0002-3468-0652"
+    affiliation: >-
+      Biozentrum, University of Basel, Basel, Switzerland; SIB Swiss Institute
+      of Bioinformatics, Lausanne, Switzerland
+repository-code: "https://github.com/elixir-cloud-aai/tes-authz"
+url: "https://tes-authz.readthedocs.io/"
+keywords:
+  - GA4GH
+  - Task Execution Service
+  - TES
+  - AuthZEN
+  - authorization
+  - policy
+  - OPA
+  - OpenFGA
+license: Apache-2.0
+version: "0.1.0"
+date-released: "2026-11-28"
