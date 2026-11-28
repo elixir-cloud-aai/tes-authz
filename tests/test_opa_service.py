@@ -18,13 +18,16 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import opa_service
 import pytest
 
 from .conftest import http
+from .prefixes import MALFORMED_PREFIXES, PREFIX_FIELDS, with_prefixes
 
 ROOT = Path(__file__).resolve().parent.parent
+POLICY = json.loads((ROOT / "config" / "reference-policy.json").read_text())
 SERVICE = ROOT / "shims" / "opa_service.py"
 FAKE_OPA = Path(__file__).resolve().parent / "fake_opa.py"
 REQUEST = json.loads((ROOT / "golden" / "requests" / "create-member-exact.json").read_text())["request"]
@@ -130,6 +133,37 @@ def test_data_must_be_a_json_object(tmp_path: Path):
     with pytest.raises(opa_service.ConfigError, match="unreadable"):
         opa_service.check_data(tmp_path)
     path.write_text("{}")
+    opa_service.check_data(path)
+
+
+@pytest.mark.parametrize("field", PREFIX_FIELDS)
+@pytest.mark.parametrize("prefixes", MALFORMED_PREFIXES.values(), ids=MALFORMED_PREFIXES.keys())
+def test_malformed_prefixes_are_refused(tmp_path: Path, field: str, prefixes: Any):
+    """An empty or non-string prefix stops the service, as OPA would deny every request (#28)."""
+    path = tmp_path / "data.json"
+    path.write_text(json.dumps(with_prefixes(POLICY, field, prefixes)))
+    with pytest.raises(opa_service.ConfigError, match=f"{field} must be a list of non-empty strings"):
+        opa_service.check_data(path)
+
+
+WITHOUT_IMAGE_PREFIXES = {k: v for k, v in POLICY.items() if k != "image_prefixes"}
+"""The reference policy data without ``image_prefixes``."""
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        WITHOUT_IMAGE_PREFIXES,
+        {**WITHOUT_IMAGE_PREFIXES, "members": {"values": []}},
+        {**WITHOUT_IMAGE_PREFIXES, "members": []},
+        with_prefixes(with_prefixes(POLICY, "members.prefixes", []), "image_prefixes", []),
+    ],
+    ids=["no-image-prefixes", "no-member-prefixes", "members-not-object", "empty-lists"],
+)
+def test_prefixes_are_optional(tmp_path: Path, data: dict[str, Any]):
+    """Missing or empty prefix lists pass, as does a ``members`` that isn't an object."""
+    path = tmp_path / "data.json"
+    path.write_text(json.dumps(data))
     opa_service.check_data(path)
 
 
