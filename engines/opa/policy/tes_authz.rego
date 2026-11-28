@@ -27,7 +27,8 @@
 # no longer in the vocabulary from tes-authzen/3 on). A listed service client
 # gets the create grant and nothing beyond: it owns its tasks like any
 # creator. Leftover policy data with an "admins" key (from before owner
-# only) or a malformed service_clients list denies every request. Anything
+# only), a malformed service_clients list, or a prefix list that isn't a
+# list of non-empty strings denies every request. Anything
 # else, and any request outside the profiles, is denied (also the
 # TES-specific resource types of tes-authzen/2, such as poiesis_api_keys).
 package tes.authz
@@ -67,6 +68,7 @@ contract_ok if {
 	# setup job refuses to start, so nobody assumes admins still work.
 	not "admins" in object.keys(cfg)
 	service_clients_ok
+	prefixes_ok
 	input.context.tes.profile in {"tes-authzen/1", "tes-authzen/2", "tes-authzen/3"}
 	input.context.tes.service_id in cfg.services
 	input.subject.type == "user"
@@ -137,6 +139,24 @@ service_clients_ok if {
 		object.keys(c) == {"iss", "client_id"}
 		plain_id(c.iss)
 		plain_id(c.client_id)
+	}
+}
+
+# Prefixes are compared with startswith, so an empty one would match every
+# entitlement or image, and Rego would iterate the values of an object as
+# if it were a list. Both prefix lists are optional, but when present they
+# are lists of non-empty strings (the OpenFGA setup job and the image's
+# entry point refuse the same data); otherwise every request is denied.
+prefixes_ok if {
+	prefix_list_ok(object.get(cfg, ["members", "prefixes"], []))
+	prefix_list_ok(object.get(cfg, "image_prefixes", []))
+}
+
+prefix_list_ok(x) if {
+	is_array(x)
+	every p in x {
+		is_string(p)
+		p != ""
 	}
 }
 

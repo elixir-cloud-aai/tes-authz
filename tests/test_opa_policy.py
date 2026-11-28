@@ -1,4 +1,8 @@
-"""The OPA policy with unusual policy data: an ``admins`` key, malformed or missing ``service_clients``."""
+"""The OPA policy with unusual policy data.
+
+An ``admins`` key, malformed or missing ``service_clients``, and empty or
+non-string prefixes.
+"""
 
 from __future__ import annotations
 
@@ -10,6 +14,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from .prefixes import MALFORMED_PREFIXES, PREFIX_FIELDS, with_prefixes
 from .service_clients import LISTED_PAIR, MALFORMED_SERVICE_CLIENTS
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -47,6 +52,35 @@ LISTED_CREATE = {
 """CreateTask by service client ``c1`` of ``https://iss.example.org/``."""
 
 LISTED = [LISTED_PAIR]
+
+
+def _create(entitlements: list[str]) -> dict:
+    """Build a CreateTask request by user ``u1`` with the given entitlements.
+
+    Args:
+        entitlements: The values of the entitlement claim.
+
+    Returns:
+        The AuthZEN request, with an image that the reference data allows.
+    """
+    claims = {POLICY["entitlement_claim"]: entitlements}
+    return {
+        "subject": {"type": "user", "id": "u1", "properties": {"claims": claims}},
+        "action": {"name": "CreateTask", "properties": {}},
+        "resource": {
+            "type": "tes_task_set",
+            "id": "own",
+            "properties": {"owner": "u1", "task": {"executors": [{"image": "docker.io/library/alpine:3.20"}]}},
+        },
+        "context": {"tes": {"profile": "tes-authzen/3", "service_id": "tes-authz-test"}},
+    }
+
+
+MEMBER_CREATE = _create([POLICY["members"]["prefixes"][0] + "sub"])
+"""CreateTask by a member through a prefix of the reference policy data."""
+
+NON_MEMBER_CREATE = _create(["urn:other:group"])
+"""CreateTask by a caller without the entitlement."""
 
 
 def _allow(data: dict, tmp_path: Path, request: dict = OWN_TASK) -> bool:
@@ -112,3 +146,26 @@ def test_malformed_service_clients_deny_everything(tmp_path, clients):
     data = {**POLICY, "service_clients": clients}
     assert _allow(data, tmp_path) is False
     assert _allow(data, tmp_path, LISTED_CREATE) is False
+
+
+@pytest.mark.parametrize("field", PREFIX_FIELDS)
+@pytest.mark.parametrize("prefixes", MALFORMED_PREFIXES.values(), ids=MALFORMED_PREFIXES.keys())
+def test_malformed_prefixes_deny_everything(tmp_path, field, prefixes):
+    """An empty or non-string prefix denies every request instead of matching everything (#28)."""
+    tmp_path.chmod(0o755)
+    data = with_prefixes(POLICY, field, prefixes)
+    assert _allow(data, tmp_path) is False
+    assert _allow(data, tmp_path, MEMBER_CREATE) is False
+    assert _allow(data, tmp_path, NON_MEMBER_CREATE) is False
+
+
+def test_prefixes_are_optional(tmp_path):
+    """Without ``members.prefixes`` only exact values count; empty lists are fine too."""
+    tmp_path.chmod(0o755)
+    assert _allow(POLICY, tmp_path, MEMBER_CREATE) is True
+    assert _allow(POLICY, tmp_path, NON_MEMBER_CREATE) is False
+    without = {**POLICY, "members": {"values": POLICY["members"]["values"]}}
+    for data in (without, with_prefixes(POLICY, "members.prefixes", [])):
+        assert _allow(data, tmp_path) is True
+        assert _allow(data, tmp_path, MEMBER_CREATE) is False
+    assert _allow(with_prefixes(POLICY, "image_prefixes", []), tmp_path, MEMBER_CREATE) is True

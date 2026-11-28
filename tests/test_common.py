@@ -14,6 +14,7 @@ import common
 import openfga_shim
 from harness.golden import load_cases
 
+from .prefixes import MALFORMED_PREFIXES, PREFIX_FIELDS, with_prefixes
 from .service_clients import MALFORMED_SERVICE_CLIENTS
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -139,6 +140,14 @@ def test_openfga_setup_refuses_malformed_service_clients(openfga_setup, clients)
     """Malformed ``service_clients`` stop the setup job (OPA denies every request for the same data)."""
     with pytest.raises(SystemExit, match="malformed 'service_clients'"):
         openfga_setup.check_policy({**POLICY, "service_clients": clients})
+
+
+@pytest.mark.parametrize("field", PREFIX_FIELDS)
+@pytest.mark.parametrize("prefixes", MALFORMED_PREFIXES.values(), ids=MALFORMED_PREFIXES.keys())
+def test_openfga_setup_refuses_malformed_prefixes(openfga_setup, field, prefixes):
+    """Empty, non-string or non-list prefixes stop the setup job (OPA denies every request for the same data)."""
+    with pytest.raises(SystemExit, match=f"{field} must be a list of non-empty strings"):
+        openfga_setup.check_policy(with_prefixes(POLICY, field, prefixes))
 
 
 def test_prefix_expansion_differs_for_undelimited_prefix():

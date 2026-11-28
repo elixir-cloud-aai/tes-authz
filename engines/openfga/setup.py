@@ -49,8 +49,10 @@ def check_policy(policy: dict[str, Any]) -> None:
         policy: The decoded policy data file.
 
     Raises:
-        SystemExit: If a prefix is empty (CEL ``"".startsWith("")`` would
-            match the shim's empty-image sentinel), if the file still has
+        SystemExit: If a prefix list isn't a list of non-empty strings (an
+            empty prefix would match every entitlement, and CEL
+            ``"".startsWith("")`` the shim's empty-image sentinel; OPA
+            denies every request then), if the file still has
             ``admins`` (removed: nobody reaches other owners' tasks, so an
             admin group would silently grant nothing), or if
             ``service_clients`` is malformed (OPA denies every request then).
@@ -68,9 +70,15 @@ def check_policy(policy: dict[str, Any]) -> None:
             "malformed 'service_clients' in the policy data file: a list of {iss, client_id}, "
             "both printable ASCII strings without spaces"
         )
-    prefixes = [*policy["members"]["prefixes"], *policy["image_prefixes"]]
-    if any(not isinstance(p, str) or not p for p in prefixes):
-        raise SystemExit("empty or non-string prefix in the policy data file")
+    for name, prefixes in (
+        ("members.prefixes", policy["members"]["prefixes"]),
+        ("image_prefixes", policy["image_prefixes"]),
+    ):
+        if not isinstance(prefixes, list) or not all(isinstance(p, str) and p for p in prefixes):
+            raise SystemExit(
+                f"{name} must be a list of non-empty strings in the policy data file "
+                "(an empty prefix would match everything)"
+            )
 
 
 def worst_cases(policy: dict[str, Any], service: str) -> list[dict[str, Any]]:
