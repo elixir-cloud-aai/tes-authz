@@ -96,7 +96,9 @@ def test_os_packages_are_upgraded_hardened_and_permanently():
         positions.append(found[0])
     update, upgrade, confold, simulation, check, cleanup = positions
     assert update < upgrade == confold < simulation < check < cleanup, "separate commands, in the order above"
-    assert re.search(r"grep '\^Inst '; then [^;]*; exit 1; fi", step), "kept-back updates exit 1"
+    assert commands[simulation] == 'simulation="$(apt-get -s dist-upgrade)"', "a failing simulation fails the build"
+    assert re.search(r"^if printf .*grep '\^Inst '; then .*?; exit 1; fi$", commands[check]), "kept-back updates exit 1"
+    assert "||" not in step, "no command's failure is ignored"
     # Before the service's files, so that their layers are built on the
     # upgraded OS
     copies = [i for i, (keyword, _) in enumerate(instructions) if keyword == "COPY"]
