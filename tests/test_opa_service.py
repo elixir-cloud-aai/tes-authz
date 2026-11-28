@@ -146,18 +146,25 @@ def test_malformed_prefixes_are_refused(tmp_path: Path, field: str, prefixes: An
         opa_service.check_data(path)
 
 
-def test_prefixes_are_optional(tmp_path: Path):
+WITHOUT_IMAGE_PREFIXES = {k: v for k, v in POLICY.items() if k != "image_prefixes"}
+"""The reference policy data without ``image_prefixes``."""
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        WITHOUT_IMAGE_PREFIXES,
+        {**WITHOUT_IMAGE_PREFIXES, "members": {"values": []}},
+        {**WITHOUT_IMAGE_PREFIXES, "members": []},
+        with_prefixes(with_prefixes(POLICY, "members.prefixes", []), "image_prefixes", []),
+    ],
+    ids=["no-image-prefixes", "no-member-prefixes", "members-not-object", "empty-lists"],
+)
+def test_prefixes_are_optional(tmp_path: Path, data: dict[str, Any]):
     """Missing or empty prefix lists pass, as does a ``members`` that isn't an object."""
     path = tmp_path / "data.json"
-    without = {k: v for k, v in POLICY.items() if k != "image_prefixes"}
-    for data in (
-        without,
-        {**without, "members": {"values": []}},
-        {**without, "members": []},
-        with_prefixes(with_prefixes(POLICY, "members.prefixes", []), "image_prefixes", []),
-    ):
-        path.write_text(json.dumps(data))
-        opa_service.check_data(path)
+    path.write_text(json.dumps(data))
+    opa_service.check_data(path)
 
 
 def test_reference_policy_data_passes():

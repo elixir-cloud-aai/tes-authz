@@ -208,6 +208,9 @@ def check_data(path: Path) -> None:
         raise ConfigError(f"policy data {path} is not JSON: {exc}") from None
     if not isinstance(data, dict):
         raise ConfigError(f"policy data {path} is not a JSON object")
+    # The same rule as `prefixes_ok` of the policy and `check_policy` of the
+    # OpenFGA setup job; the shared cases of `tests/prefixes.py` keep them
+    # aligned
     members = data.get("members")
     lists = {
         "members.prefixes": members.get("prefixes", []) if isinstance(members, dict) else [],

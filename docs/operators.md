@@ -55,15 +55,15 @@ The policy data (`data.json`) has the fields of `config/reference-policy.json`:
 - `members`: exact `values` and raw string `prefixes` of the entitlement that may create tasks (e.g. one compute group). It is needed for `CreateTask` only: everyone reads, lists and cancels their own tasks, also after the entitlement is revoked, and nobody reaches other owners' tasks. There is no admin group: a data file that still has `admins` makes OPA deny every request and the OpenFGA setup job refuse to start (see the upgrade notes below).
 - `service_clients` (optional): the service clients that may create tasks without the entitlement, as a list of `{"iss": "<issuer>", "client_id": "<client ID>"}`, e.g. proTES's LS Login client. Leave it out, or make it `[]`, for none. Both values are compared exactly (`https://login.aai.lifescience-ri.eu/oidc/` and `https://login.aai.lifescience-ri.eu/oidc` are different issuers) and must be non-empty strings of printable ASCII without spaces (`!` to `~`), with no other keys in an entry; otherwise OPA denies every request and the OpenFGA setup job refuses to start (`malformed 'service_clients'`). See [Service clients](#service-clients) below.
 - `image_prefixes`: allowed executor image prefixes, compared as raw strings (`alpine:3` doesn't start with `docker.io/library/`); an empty list allows any image, but leaving the field out denies every creation.
+- `services`: the service-info IDs of the TES implementations the policy answers for (Poiesis: `org.ga4gh.poiesis`); requests from any other service are denied.
 
 Both prefix lists, `members.prefixes` and `image_prefixes`, must be lists of non-empty strings. Prefixes are compared with "starts with", so an empty prefix would match every entitlement or every image, i.e. let everyone create tasks or allow any image. Data with an empty prefix, a prefix that isn't a string, or a prefix list that isn't a list is refused:
 
 - OPA (the Kubernetes manifest, `compose.yaml`) denies every request, also an owner's request for their own task.
 - The [image](image.md) doesn't start: it logs `policy data <file>: members.prefixes must be a list of non-empty strings (an empty prefix would match everything)` (or `image_prefixes`) and exits with status 2.
-- The OpenFGA setup job refuses to start with the same message, so the OpenFGA shim doesn't start either.
+- The OpenFGA setup job refuses to start with a message naming the list, so the OpenFGA shim doesn't start either. (The setup job also needs both lists to be present; use `[]` for none.)
 
 To allow any image, use `"image_prefixes": []`, not `[""]`.
-- `services`: the service-info IDs of the TES implementations the policy answers for (Poiesis: `org.ga4gh.poiesis`); requests from any other service are denied.
 
 Then point the TES at the Service, e.g. for Poiesis (Helm values):
 

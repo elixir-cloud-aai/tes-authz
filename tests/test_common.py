@@ -150,6 +150,21 @@ def test_openfga_setup_refuses_malformed_prefixes(openfga_setup, field, prefixes
         openfga_setup.check_policy(with_prefixes(POLICY, field, prefixes))
 
 
+@pytest.mark.parametrize(
+    ("data", "field"),
+    [
+        ({k: v for k, v in POLICY.items() if k != "image_prefixes"}, "image_prefixes"),
+        ({**POLICY, "members": {"values": POLICY["members"]["values"]}}, "members.prefixes"),
+        ({**POLICY, "members": []}, "members.prefixes"),
+    ],
+    ids=["no-image-prefixes", "no-member-prefixes", "members-not-object"],
+)
+def test_openfga_setup_requires_prefix_lists(openfga_setup, data, field):
+    """The setup job needs both prefix lists (``[]`` for none) and names a missing one."""
+    with pytest.raises(SystemExit, match=f"{field} must be a list of non-empty strings"):
+        openfga_setup.check_policy(data)
+
+
 def test_prefix_expansion_differs_for_undelimited_prefix():
     """Spec claim: a prefix without a trailing delimiter decides differently."""
     ents = ["urn:g:vo2#x"]

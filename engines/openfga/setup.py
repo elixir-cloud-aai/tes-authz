@@ -70,9 +70,13 @@ def check_policy(policy: dict[str, Any]) -> None:
             "malformed 'service_clients' in the policy data file: a list of {iss, client_id}, "
             "both printable ASCII strings without spaces"
         )
+    # The same rule as `prefixes_ok` of the OPA policy and `check_data` of
+    # the image's entry point (shared cases: `tests/prefixes.py`), except
+    # that both lists are required here, as `tuples_for` needs them
+    members = policy.get("members")
     for name, prefixes in (
-        ("members.prefixes", policy["members"]["prefixes"]),
-        ("image_prefixes", policy["image_prefixes"]),
+        ("members.prefixes", members.get("prefixes") if isinstance(members, dict) else None),
+        ("image_prefixes", policy.get("image_prefixes")),
     ):
         if not isinstance(prefixes, list) or not all(isinstance(p, str) and p for p in prefixes):
             raise SystemExit(
