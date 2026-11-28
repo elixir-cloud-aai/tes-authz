@@ -181,17 +181,22 @@ def load_settings(env: Mapping[str, str]) -> Settings:
 
 
 def check_data(path: Path) -> None:
-    """Check that the policy data file is a JSON object.
+    """Check that the policy data file is a JSON object with usable prefixes.
 
     OPA would start without the file, or with data under another path, and
-    then deny every request; failing here names the cause.
+    then deny every request; failing here names the cause. The same holds
+    for prefix lists (``members.prefixes``, ``image_prefixes``) that aren't
+    lists of non-empty strings: the policy compares prefixes with
+    ``startswith``, so an empty one would match every entitlement or image,
+    and it denies every request for such data instead.
 
     Args:
         path: The policy data file.
 
     Raises:
         ConfigError: If the file is missing, unreadable, not JSON or not an
-            object.
+            object, or if a prefix list is present but isn't a list of
+            non-empty strings.
     """
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -203,6 +208,20 @@ def check_data(path: Path) -> None:
         raise ConfigError(f"policy data {path} is not JSON: {exc}") from None
     if not isinstance(data, dict):
         raise ConfigError(f"policy data {path} is not a JSON object")
+    # The same rule as `prefixes_ok` of the policy and `check_policy` of the
+    # OpenFGA setup job; the shared cases of `tests/prefixes.py` keep them
+    # aligned
+    members = data.get("members")
+    lists = {
+        "members.prefixes": members.get("prefixes", []) if isinstance(members, dict) else [],
+        "image_prefixes": data.get("image_prefixes", []),
+    }
+    for name, prefixes in lists.items():
+        if not isinstance(prefixes, list) or not all(isinstance(p, str) and p for p in prefixes):
+            raise ConfigError(
+                f"policy data {path}: {name} must be a list of non-empty strings "
+                "(an empty prefix would match everything)"
+            )
 
 
 def opa_command(settings: Settings) -> list[str]:

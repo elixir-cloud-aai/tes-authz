@@ -17,7 +17,7 @@ To look into the policy or the data of a running service, evaluate them with `op
 
 The front trusts its callers, as every decision service of the specification does: the claims in a request are those the TES took from a validated token. Only the TES may reach it: on loopback as a sidecar, or behind a NetworkPolicy as in the [Kubernetes manifest](operators.md#kubernetes).
 
-If OPA exits, the service exits with status 1, so that the container is restarted. Unusable settings or policy data, a taken port (of the front or of OPA) and a missing OPA make it exit with status 2. `SIGTERM` and `SIGINT` stop the front first, then OPA, with status 0. The process runs as `nobody` (65534:65534), writes nothing (the root file system can be read-only) and needs no capabilities. The image has no pip.
+If OPA exits, the service exits with status 1, so that the container is restarted. Unusable settings or policy data (also a prefix list with an empty or non-string prefix, see [the policy data](operators.md#kubernetes)), a taken port (of the front or of OPA) and a missing OPA make it exit with status 2. `SIGTERM` and `SIGINT` stop the front first, then OPA, with status 0. The process runs as `nobody` (65534:65534), writes nothing (the root file system can be read-only) and needs no capabilities. The image has no pip.
 
 ## Run it
 
