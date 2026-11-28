@@ -99,6 +99,8 @@ def test_os_packages_are_upgraded_hardened_and_permanently():
     assert commands[simulation] == 'simulation="$(apt-get -s dist-upgrade)"', "a failing simulation fails the build"
     assert re.search(r"^if printf .*grep '\^Inst '; then .*?; exit 1; fi$", commands[check]), "kept-back updates exit 1"
     assert "||" not in step, "no command's failure is ignored"
+    others = [command for i, command in enumerate(commands) if i != check]
+    assert not any(";" in command for command in others), "commands are joined with && only"
     # Before the service's files, so that their layers are built on the
     # upgraded OS
     copies = [i for i, (keyword, _) in enumerate(instructions) if keyword == "COPY"]
