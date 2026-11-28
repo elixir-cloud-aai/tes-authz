@@ -57,7 +57,7 @@ The policy data (`data.json`) has the fields of `config/reference-policy.json`:
 - `image_prefixes`: allowed executor image prefixes, compared as raw strings (`alpine:3` doesn't start with `docker.io/library/`); an empty list allows any image, but leaving the field out denies every creation.
 - `services`: the service-info IDs of the TES implementations the policy answers for (Poiesis: `org.ga4gh.poiesis`); requests from any other service are denied.
 
-Both prefix lists, `members.prefixes` and `image_prefixes`, must be lists of non-empty strings. Prefixes are compared with "starts with", so an empty prefix would match every entitlement or every image, i.e. let everyone create tasks or allow any image. Data with an empty prefix, a prefix that isn't a string, or a prefix list that isn't a list is refused:
+When present, the prefix lists `members.prefixes` and `image_prefixes` must be lists of non-empty strings (OPA and the image accept either list left out; the OpenFGA setup job needs both). Prefixes are compared with "starts with", so an empty prefix would match every entitlement or every image, i.e. let everyone create tasks or allow any image. Data with an empty prefix, a prefix that isn't a string, or a prefix list that isn't a list is refused:
 
 - OPA (the Kubernetes manifest, `compose.yaml`) denies every request, also an owner's request for their own task.
 - The [image](image.md) doesn't start: it logs `policy data <file>: members.prefixes must be a list of non-empty strings (an empty prefix would match everything)` (or `image_prefixes`) and exits with status 2.
