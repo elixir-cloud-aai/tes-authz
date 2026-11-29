@@ -1,19 +1,19 @@
 # The OPA reference decision service of tes-authzen in one image: OPA (the
 # static binary of the official image), the AuthZEN front
-# (`shims/opa_front.py`, `shims/common.py`) and the reference policy
-# (`engines/opa/policy/`) of the commit it is built from, started by
-# `shims/opa_service.py`. OPA listens on the container's loopback only and
+# (`service/opa_front.py`, `service/common.py`) and the reference policy
+# (`service/policy/`) of the commit it is built from, started by
+# `service/opa_service.py`. OPA listens on the container's loopback only and
 # answers only the decision query and the health check
-# (`engines/opa/system/authz.rego`); the front listens on port 8080. The
+# (`service/system/authz.rego`); the front listens on port 8080. The
 # policy DATA is not in the image: mount the operator's copy of
-# `config/reference-policy.json` at `/etc/tes-authz/data.json` (or set
+# `service/reference-policy.json` at `/etc/tes-authz/data.json` (or set
 # `TES_AUTHZ_DATA`). See `docs/image.md`.
 #
-# The base images have the versions of `compose.yaml` (which the tests
+# The base images have the versions of `docker-compose.yaml` (which the tests
 # check), pinned by index digest (`docker buildx imagetools inspect
 # <image>`, first `Digest:`); bump the versions together with
-# `compose.yaml`. The digest of the Python image may be newer than the one
-# in `deploy/kubernetes/tes-authz.yaml` (same tag, rebuilt with fixes).
+# `docker-compose.yaml`. The digest of the Python image may be newer than the one
+# in `deployment/tes-authz.yaml` (same tag, rebuilt with fixes).
 # The OS packages are upgraded when the image is built (below), so an
 # image may have newer packages than its Python image. Accepted scan
 # findings are in `.trivyignore.yaml`.
@@ -55,9 +55,9 @@ RUN python -m pip uninstall --yes --root-user-action=ignore pip \
     && ! python -c "import pip" 2>/dev/null
 
 COPY --from=opa /opa /usr/local/bin/opa
-COPY engines/opa/policy/ /opt/tes-authz/policy/
-COPY engines/opa/system/ /opt/tes-authz/system/
-COPY shims/common.py shims/opa_front.py shims/opa_service.py /opt/tes-authz/
+COPY service/policy/ /opt/tes-authz/policy/
+COPY service/system/ /opt/tes-authz/system/
+COPY service/common.py service/opa_front.py service/opa_service.py /opt/tes-authz/
 
 # The policy is checked when the image is built, so that an image never
 # ships a policy that OPA would refuse at start
@@ -71,7 +71,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     TES_AUTHZ_DATA=/etc/tes-authz/data.json
 
 WORKDIR /opt/tes-authz
-# nobody, as in `compose.yaml` and the Kubernetes manifest; numeric, so that
+# nobody, as in `docker-compose.yaml` and the Kubernetes manifest; numeric, so that
 # `runAsNonRoot` can verify it
 USER 65534:65534
 EXPOSE 8080

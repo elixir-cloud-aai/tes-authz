@@ -1,0 +1,154 @@
+# Engine side of the TES AuthZ contract (tes-authzen/1 to /3), plus the mock OIDC
+# issuer for the TESes.
+#
+#   make up     start everything      make down   stop and remove
+#
+# Project name and host ports (loopback only) come from TES_AUTHZ_PROJECT and
+# TES_AUTHZ_<NAME>_PORT, which `make` and scripts/test.sh derive from
+# TES_AUTHZ_PORT_BASE (harness/stack.py). Defaults are the main checkout's.
+#
+# This is a local test and reference setup. OPA's and OpenFGA's own APIs are
+# published on loopback for the findings tests and are NOT authenticated:
+# any local process can change policy data or tuples. A deployment publishes
+# only the shims and enables OPA token authz / OpenFGA preshared keys.
+name: ${TES_AUTHZ_PROJECT:-tes-authz}
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-python: &python
+  <<: *hardening
+  image: python:3.13.18-slim
+  user: "65534:65534"
+  environment: &python-env
+    PYTHONDONTWRITEBYTECODE: "1"
+    PYTHONUNBUFFERED: "1"
+  # The decision service's Python modules (`service/`); container paths
+  # keep the names of the services' defaults (e.g. `SHIMS_DIR` of
+  # `harness/openfga/setup.py`)
+  volumes:
+    - ./service:/shims:ro
+
+services:
+  opa:
+    <<: *hardening
+    image: openpolicyagent/opa:1.22.4
+    container_name: ${TES_AUTHZ_PROJECT:-tes-authz}-opa
+    user: "65534:65534"
+    command:
+      - run
+      - --server
+      - --addr=0.0.0.0:8181
+      - --log-level=info
+      - /policy
+      - /data
+    volumes:
+      - ./service/policy:/policy:ro
+      - ./service/reference-policy.json:/data/tes_authz/data.json:ro
+    ports:
+      - "127.0.0.1:${TES_AUTHZ_OPA_PORT:-18181}:8181"
+
+  opa-front:
+    <<: *python
+    container_name: ${TES_AUTHZ_PROJECT:-tes-authz}-opa-front
+    working_dir: /shims
+    command: ["python", "opa_front.py"]
+    environment:
+      <<: *python-env
+      OPA_URL: http://opa:8181
+      SHIM_BASE_URL: http://127.0.0.1:${TES_AUTHZ_OPA_FRONT_PORT:-18190}
+    depends_on: [opa]
+    ports:
+      - "127.0.0.1:${TES_AUTHZ_OPA_FRONT_PORT:-18190}:8080"
+
+  openfga:
+    <<: *hardening
+    image: openfga/openfga:v1.22.1
+    container_name: ${TES_AUTHZ_PROJECT:-tes-authz}-openfga
+    command: ["run"]
+    environment:
+      OPENFGA_EXPERIMENTALS: authzen
+      # The default CEL cost budget fails conditions over a handful of list
+      # items; this covers SHIM_MAX_LIST_ITEMS (1024) entitlements or images.
+      OPENFGA_MAX_CONDITION_EVALUATION_COST: "${TES_AUTHZ_OPENFGA_MAX_COST:-100000}"
+      OPENFGA_DATASTORE_ENGINE: memory
+      OPENFGA_PLAYGROUND_ENABLED: "false"
+    ports:
+      - "127.0.0.1:${TES_AUTHZ_OPENFGA_PORT:-18080}:8080"
+
+  openfga-setup:
+    <<: *python
+    container_name: ${TES_AUTHZ_PROJECT:-tes-authz}-openfga-setup
+    command: ["python", "/engine/setup.py"]
+    environment:
+      <<: *python-env
+      FGA_URL: http://openfga:8080
+      SHIM_MAX_LIST_ITEMS: "1024"
+    volumes:
+      - ./service:/shims:ro
+      - ./harness/openfga:/engine:ro
+      - ./service/reference-policy.json:/config/reference-policy.json:ro
+      - openfga-state:/state
+    user: "0:0"
+    depends_on: [openfga]
+    restart: "no"
+
+  openfga-shim:
+    <<: *python
+    container_name: ${TES_AUTHZ_PROJECT:-tes-authz}-openfga-shim
+    working_dir: /engine
+    command: ["python", "openfga_shim.py"]
+    environment:
+      <<: *python-env
+      # `common.py` of the decision service
+      PYTHONPATH: /shims
+      FGA_URL: http://openfga:8080
+      SHIM_MAX_LIST_ITEMS: "1024"
+      # Below OpenFGA's gRPC receive limit (about 602 KiB).
+      SHIM_MAX_BODY_BYTES: "524288"
+      SHIM_BASE_URL: http://127.0.0.1:${TES_AUTHZ_OPENFGA_SHIM_PORT:-18191}
+    volumes:
+      - ./service:/shims:ro
+      - ./harness/openfga:/engine:ro
+      - openfga-state:/state:ro
+    depends_on:
+      openfga-setup:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${TES_AUTHZ_OPENFGA_SHIM_PORT:-18191}:8080"
+
+  stub:
+    <<: *python
+    container_name: ${TES_AUTHZ_PROJECT:-tes-authz}-stub
+    command: ["python", "/stub/recording_pdp.py"]
+    volumes:
+      - ./harness/stub:/stub:ro
+    ports:
+      - "127.0.0.1:${TES_AUTHZ_STUB_PORT:-18192}:8080"
+
+  # Mock OIDC issuer with issuers "a" and "b" (harness/oidc/issuer.py). The
+  # issuer URL follows the host name a TES uses: http://127.0.0.1:18193/a from the
+  # host, http://<project>-oidc:8080/a from the compose network. For kind
+  # pods, attach the container to the kind network (README, "Add a TES").
+  oidc:
+    <<: *python
+    container_name: ${TES_AUTHZ_PROJECT:-tes-authz}-oidc
+    command: ["python", "/oidc/issuer.py"]
+    environment:
+      <<: *python-env
+      OIDC_ISSUERS: "a,b"
+      OIDC_DEFAULT_AUDIENCE: tes-authz
+    volumes:
+      - ./harness/oidc:/oidc:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    ports:
+      - "127.0.0.1:${TES_AUTHZ_OIDC_PORT:-18193}:8080"
+
+volumes:
+  openfga-state:

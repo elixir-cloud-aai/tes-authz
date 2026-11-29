@@ -4,8 +4,9 @@ severity: error
 message: Shim branches on an action, resource type or task set
 note: |
   Shims only translate requests; who may do what is decided by the engine's
-  policy (`engines/`: Rego, the OpenFGA model and tuples). The profile's
-  structural checks live in `shims/common.py`. A mapping that must branch
+  policy (`service/policy/` and `harness/openfga/`: Rego, the OpenFGA model
+  and tuples). The profile's structural checks live in `service/common.py`.
+  A mapping that must branch
   on these names without deciding anything may suppress the finding, on
   the line before, with `# ast-grep-ignore: shim-policy-decision` and the
   reason. Detected: comparisons and `match` cases with the names as string
@@ -14,9 +15,10 @@ note: |
   their verbs; not other constants.
 # The engine shims; `common.py` holds the profile's names and validation
 files:
-  - shims/**
+  - service/**
+  - harness/openfga/openfga_shim.py
 ignores:
-  - shims/common.py
+  - service/common.py
 utils:
   profile-name:
     any:

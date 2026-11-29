@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploy the decision service of `deploy/kubernetes/` to a Kubernetes
+# Deploy the decision service of `deployment/` to a Kubernetes
 # cluster and test it: the golden requests through a port forward, and,
 # from client pods (`scripts/k8s_probe.py`), that only pods with the
 # NetworkPolicy's label reach the Service and that no pod reaches OPA.
@@ -47,11 +47,11 @@ kubectl create namespace "$namespace"
 created=1
 # The three ConfigMaps of the manifest, from this checkout; the data is the
 # reference policy, which the golden expectations are written for
-"${kube[@]}" create configmap tes-authz-policy --from-file="$root/engines/opa/policy/tes_authz.rego"
+"${kube[@]}" create configmap tes-authz-policy --from-file="$root/service/policy/tes_authz.rego"
 "${kube[@]}" create configmap tes-authz-shims \
-  --from-file="$root/shims/common.py" --from-file="$root/shims/opa_front.py"
-"${kube[@]}" create configmap tes-authz-data --from-file=data.json="$root/config/reference-policy.json"
-"${kube[@]}" apply -f "$root/deploy/kubernetes/tes-authz.yaml"
+  --from-file="$root/service/common.py" --from-file="$root/service/opa_front.py"
+"${kube[@]}" create configmap tes-authz-data --from-file=data.json="$root/service/reference-policy.json"
+"${kube[@]}" apply -f "$root/deployment/tes-authz.yaml"
 if ! "${kube[@]}" rollout status deployment/tes-authz --timeout=180s; then
   "${kube[@]}" describe pods -l app.kubernetes.io/name=tes-authz
   "${kube[@]}" logs deployment/tes-authz --all-containers --tail=50 || true

@@ -4,11 +4,11 @@ These notes are for operators who run the reference decision services.
 
 ## Deployment
 
-`compose.yaml` is a local test and reference setup (`make up`). All containers are read-only, drop all capabilities and run without new privileges, and ports bind to loopback only. But OPA's and OpenFGA's own APIs (18181, 18080) are published for the findings tests and are **not authenticated**: any local process can change policy data or tuples. A deployment publishes only the shims and enables OPA token authorization and OpenFGA preshared keys, or keeps the engines' APIs off the network, as the Kubernetes manifest below does for OPA.
+`docker-compose.yaml` is a local test and reference setup (`make up`). All containers are read-only, drop all capabilities and run without new privileges, and ports bind to loopback only. But OPA's and OpenFGA's own APIs (18181, 18080) are published for the findings tests and are **not authenticated**: any local process can change policy data or tuples. A deployment publishes only the shims and enables OPA token authorization and OpenFGA preshared keys, or keeps the engines' APIs off the network, as the Kubernetes manifest below does for OPA.
 
 ## Kubernetes
 
-[`deploy/kubernetes/tes-authz.yaml`](https://github.com/elixir-cloud-aai/tes-authz/blob/dev/deploy/kubernetes/tes-authz.yaml) runs the OPA decision service in one pod: OPA with the reference policy, behind the AuthZEN front `shims/opa_front.py`. The manifest doesn't use the [container image](image.md) of the releases: the pod uses the OPA and Python images of `compose.yaml` (pinned by digest), and the policy, the policy data and the front's code come from ConfigMaps. So a deployment is pinned by a commit of this repository, without a release; with the image, it is pinned by a release instead.
+[`deployment/tes-authz.yaml`](https://github.com/elixir-cloud-aai/tes-authz/blob/dev/deployment/tes-authz.yaml) runs the OPA decision service in one pod: OPA with the reference policy, behind the AuthZEN front `service/opa_front.py`. The manifest doesn't use the [container image](image.md) of the releases: the pod uses the OPA and Python images of `docker-compose.yaml` (pinned by digest), and the policy, the policy data and the front's code come from ConfigMaps. So a deployment is pinned by a commit of this repository, without a release; with the image, it is pinned by a release instead.
 
 | Object | What |
 |---|---|
@@ -30,14 +30,14 @@ namespace=<namespace of the TES>
 git clone https://github.com/elixir-cloud-aai/tes-authz.git
 git -C tes-authz checkout --detach "$commit"
 # The policy data: a copy of the reference data with your groups (below)
-cp tes-authz/config/reference-policy.json policy-data.json
+cp tes-authz/service/reference-policy.json policy-data.json
 "${EDITOR:-vi}" policy-data.json
 kubectl -n "$namespace" create configmap tes-authz-policy \
-  --from-file=tes-authz/engines/opa/policy/tes_authz.rego
+  --from-file=tes-authz/service/policy/tes_authz.rego
 kubectl -n "$namespace" create configmap tes-authz-shims \
-  --from-file=tes-authz/shims/common.py --from-file=tes-authz/shims/opa_front.py
+  --from-file=tes-authz/service/common.py --from-file=tes-authz/service/opa_front.py
 kubectl -n "$namespace" create configmap tes-authz-data --from-file=data.json=policy-data.json
-kubectl -n "$namespace" apply -f tes-authz/deploy/kubernetes/tes-authz.yaml
+kubectl -n "$namespace" apply -f tes-authz/deployment/tes-authz.yaml
 kubectl -n "$namespace" rollout status deployment/tes-authz
 ```
 
@@ -49,7 +49,7 @@ kubectl -n "$namespace" create configmap tes-authz-data --from-file=data.json=po
 kubectl -n "$namespace" rollout restart deployment/tes-authz
 ```
 
-The policy data (`data.json`) has the fields of `config/reference-policy.json`:
+The policy data (`data.json`) has the fields of `service/reference-policy.json`:
 
 - `entitlement_claim`: the claim in `subject.properties.claims` with the caller's groups. The TES must send it: in Poiesis, `authz.decisionService.claims: [eduperson_entitlement]`.
 - `members`: exact `values` and raw string `prefixes` of the entitlement that may create tasks (e.g. one compute group). It is needed for `CreateTask` only: everyone reads, lists and cancels their own tasks, also after the entitlement is revoked, and nobody reaches other owners' tasks. There is no admin group: a data file that still has `admins` makes OPA deny every request and the OpenFGA setup job refuse to start (see the upgrade notes below).
@@ -59,7 +59,7 @@ The policy data (`data.json`) has the fields of `config/reference-policy.json`:
 
 When present, the prefix lists `members.prefixes` and `image_prefixes` must be lists of non-empty strings (OPA and the image accept either list left out; the OpenFGA setup job needs both). Prefixes are compared with "starts with", so an empty prefix would match every entitlement or every image, i.e. let everyone create tasks or allow any image. Data with an empty prefix, a prefix that isn't a string, or a prefix list that isn't a list is refused:
 
-- OPA (the Kubernetes manifest, `compose.yaml`) denies every request, also an owner's request for their own task.
+- OPA (the Kubernetes manifest, `docker-compose.yaml`) denies every request, also an owner's request for their own task.
 - The [image](image.md) doesn't start: it logs `policy data <file>: members.prefixes must be a list of non-empty strings (an empty prefix would match everything)` (or `image_prefixes`) and exits with status 2.
 - The OpenFGA setup job refuses to start with a message naming the list, so the OpenFGA shim doesn't start either. (The setup job also needs both lists to be present; use `[]` for none.)
 
@@ -97,7 +97,7 @@ To move to another commit of this repository, check it out and run the `create c
 
 ```sh
 yq 'del(.spec.template.spec.securityContext.runAsUser, .spec.template.spec.securityContext.runAsGroup, .spec.template.spec.securityContext.seccompProfile)' \
-  tes-authz/deploy/kubernetes/tes-authz.yaml | kubectl -n "$namespace" apply -f -
+  tes-authz/deployment/tes-authz.yaml | kubectl -n "$namespace" apply -f -
 ```
 
 `make kubernetes` (`scripts/test-kubernetes.sh`) deploys the manifest with the reference policy data to the current `kubectl` context (e.g. a kind cluster), replays the golden requests through a port forward, and checks from client pods that only labelled pods reach the Service and that no pod reaches OPA on the pod IP. CI runs it on kind.
@@ -141,7 +141,7 @@ Like any creator, a listed client then owns its tasks: it reads, lists and cance
 ]
 ```
 
-The entry in `config/reference-policy.json` (`example-service-client` at the example issuer `https://login.example.org/oidc/`) is a placeholder for the tests, like the `example-vo` group: replace it with your own clients, or delete it, when you copy the file.
+The entry in `service/reference-policy.json` (`example-service-client` at the example issuer `https://login.example.org/oidc/`) is a placeholder for the tests, like the `example-vo` group: replace it with your own clients, or delete it, when you copy the file.
 
 The TES must send `iss`, `sub` and `client_id` in `subject.properties` for client tokens (spec [§3.1](specification.md#31-subject)). It should also refuse a user token whose `sub` equals a listed client ID at the same issuer, so that no user can pose as a client or share its tasks. Golden cases `*-listed-client*`, `create-unlisted-client` and `create-service-client` (spec case 31).
 

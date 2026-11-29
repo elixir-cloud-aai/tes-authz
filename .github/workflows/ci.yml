@@ -70,7 +70,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # All jobs use the Python version of the images in `compose.yaml` that
+      # All jobs use the Python version of the images in `docker-compose.yaml` that
       # run the shims, the stub and the mock OIDC issuer
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -171,7 +171,7 @@ jobs:
         if: always()
         run: make down
 
-  # The Kubernetes manifest of `deploy/kubernetes/` on kind (`make
+  # The Kubernetes manifest of `deployment/` on kind (`make
   # kubernetes`, `scripts/test-kubernetes.sh`): deploy it with the reference
   # policy data, replay the golden requests, and check the NetworkPolicy and
   # that OPA isn't reachable from other pods (kind's network plugin enforces

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Build the image of `Dockerfile` (the OPA decision service) and test a
-# container of it, hardened as in `compose.yaml` (read-only, no
+# container of it, hardened as in `docker-compose.yaml` (read-only, no
 # capabilities, no new privileges): the golden requests against the front
-# (`tests/test_image.py`), that OPA answers on the container's loopback only
+# (`tests/e2e/test_image.py`), that OPA answers on the container's loopback only
 # and refuses everything but the decision query and the health check, that
 # the image has no pip, and that it refuses to start without policy
 # data. The container is removed afterwards; the image is kept for the scan.
@@ -31,10 +31,10 @@ if [[ "${TES_AUTHZ_IMAGE_SKIP_BUILD:-0}" != "1" ]]; then
   docker build -t "$image" "$root"
 fi
 
-# The API policy of OPA (`engines/opa/system/authz.rego`) passes its tests,
+# The API policy of OPA (`service/system/authz.rego`) passes its tests,
 # with the OPA of the image; the tests themselves aren't in the image
 docker run --rm --entrypoint opa "${hardening[@]}" \
-  -v "$root/engines/opa/system:/system:ro" "$image" \
+  -v "$root/service/system:/system:ro" "$image" \
   test --verbose /system
 if docker run --rm --entrypoint sh "$image" -c 'ls /opt/tes-authz/system/*_test.rego' >/dev/null 2>&1; then
   echo "[FAIL] the image has the tests of the API policy" >&2
@@ -60,7 +60,7 @@ echo "[ok] refuses to start without policy data"
 
 docker run -d --name "$container" "${hardening[@]}" \
   -p "127.0.0.1::8080" \
-  -v "$root/config/reference-policy.json:/etc/tes-authz/data.json:ro" \
+  -v "$root/service/reference-policy.json:/etc/tes-authz/data.json:ro" \
   "$image" >/dev/null
 # The loopback port that Docker chose, so that parallel runs don't collide
 port="$(docker port "$container" 8080/tcp | head -n 1)"
@@ -102,7 +102,7 @@ else:
 "
 
 # OPA's API answers only the decision query and the health check
-# (`engines/opa/system/authz.rego`): no other container of a pod, which
+# (`service/system/authz.rego`): no other container of a pod, which
 # shares the loopback, can read or replace policy or data
 docker exec "$container" python -c "
 import sys, urllib.error, urllib.request
@@ -132,7 +132,7 @@ print('[ok] OPA refuses changes and reads of policy and data')
 uv sync --project "$root" --locked --quiet
 cd "$root"
 if ! TES_AUTHZ_IMAGE_URL="http://127.0.0.1:$port/access/v1/evaluation" \
-  uv run --project "$root" pytest -p no:cacheprovider tests/test_image.py "$@"; then
+  uv run --project "$root" pytest -p no:cacheprovider tests/e2e/test_image.py "$@"; then
   docker logs --tail=50 "$container" >&2 || true
   exit 1
 fi
