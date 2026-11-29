@@ -35,7 +35,7 @@ Decisions the tooling applies (from the spec's open questions):
  └──────────────────────────────┘                 └───────────────────────────────────────────┘
 ```
 
-Every engine sits behind the same AuthZEN endpoint, so a TES can't tell them apart. All policy lives in the engine. The shims do only generic, policy-free steps (`shims/common.py`):
+Every engine sits behind the same AuthZEN endpoint, so a TES can't tell them apart. All policy lives in the engine. The shims do only generic, policy-free steps (`service/common.py`):
 
 - **Contract validation**: profile `tes-authzen/1`, `/2` or `/3`, `subject.type == "user"`, the four actions, the two resource types, the set IDs `own`/`all` (`own` only under `/3`), and a `service_id`. A request that fails it is denied, not answered with an error.
 - **Prefix expansion** (`expand_prefixes`): for engines without quantifiers (Cedar, Casbin). Neither phase-1 engine needs it (see the findings).
@@ -43,28 +43,30 @@ Every engine sits behind the same AuthZEN endpoint, so a TES can't tell them apa
 - **Identifier encoding** (`encode_id`, `hash_id`): for engines with identifier limits.
 - **Fail closed**: an engine error gives `502`, which the TES turns into `503`.
 
+The repository root holds the specification (`spec/`), the decision service that the image ships (`service/`), the conformance harness (`harness/`: TES adapters, mock OIDC issuer, stub, OpenFGA reference engine, golden requests), the Kubernetes manifest (`deployment/`), and `docs/`, `scripts/` and `tests/`.
+
 | Path | What |
 |---|---|
-| `config/reference-policy.json` | **The one place to configure the policy**: entitlement claim, the member entitlements that may create tasks (exact values + non-empty prefixes, which should end in `:`; there are no admins: an `admins` key makes OPA deny everything and the OpenFGA setup job refuse to start), the service clients that may create tasks without the entitlement (`{iss, client_id}` pairs), executor image prefixes, service IDs. OPA loads it as data; the OpenFGA setup job generates the tuples and the shim's claim map from it (a disagreeing `FGA_CLAIMS` refuses to start). |
-| `engines/opa/policy/tes_authz.rego` | The reference policy in Rego. It enforces the contract itself too (except the UTF-8 check, which only the front makes), so OPA gives the same golden decisions without the front. |
-| `shims/opa_front.py` | Thin AuthZEN front: request → `POST /v1/data/tes/authz/allow` → `{"decision": bool}` |
-| `engines/openfga/model.fga`, `model.json` | The OpenFGA model (DSL to read, JSON to load; a test checks that they agree). |
-| `engines/openfga/setup.py` | Creates the store, writes the model, generates the tuples from the data file, and records the IDs for the shim. |
-| `shims/openfga_shim.py` | The thin shim from spec [§7](specification.md#7-reference-decision-service-and-engines) (mapping below). |
-| `stub/recording_pdp.py` | Recording stub PDP with a control API, for hook conformance (layer 1). |
-| `oidc/issuer.py`, `oidc/minijose.py` | Mock OIDC issuer (two issuers, `a` and `b`) with a control API: discovery, JWKS with scriptable rotation, RS256 JWT and opaque access tokens, userinfo in JSON and JWT mode, scripted userinfo failures. Standard library only (test-only RSA; see [Mock OIDC issuer](adding-a-tes.md#mock-oidc-issuer)). |
-| `harness/oidc.py` | Client for the issuer: `OIDC.token_for(identity)` for adapters, plus key rotation and userinfo scripting for tests. |
-| `golden/` | Golden AuthZEN requests with expected decisions (`requests/`, generated from the spec's conformance cases; `<tes>/`, recorded by a TES's own hook tests, e.g. `poiesis/`), the hook-side golden `create` request (`hook/`) and the URL stripping cases. |
-| `harness/` | Engine registry, golden loading and diffing, stub client, TES-under-test interface. |
-| `tes/mock/` | An in-process mock TES with the hook (test-only; executable form of the spec [§6](specification.md#6-the-hook) pseudo-code), with OIDC AuthN against the mock issuer and the optional userinfo lookup of spec [§3.6](specification.md#36-userinfo-identity-resolution-in-the-tes). |
-| `compose.yaml` | The engines, shims, stub, mock OIDC issuer and setup job, with pinned images, `tes-authz-*` container names and loopback ports. |
-| `Dockerfile`, `shims/opa_service.py` | The [container image](image.md) of the OPA decision service: OPA, the front and the policy of the release in one container, published by `.github/workflows/release.yml`. |
+| `service/reference-policy.json` | **The one place to configure the policy**: entitlement claim, the member entitlements that may create tasks (exact values + non-empty prefixes, which should end in `:`; there are no admins: an `admins` key makes OPA deny everything and the OpenFGA setup job refuse to start), the service clients that may create tasks without the entitlement (`{iss, client_id}` pairs), executor image prefixes, service IDs. OPA loads it as data; the OpenFGA setup job generates the tuples and the shim's claim map from it (a disagreeing `FGA_CLAIMS` refuses to start). |
+| `service/policy/tes_authz.rego` | The reference policy in Rego. It enforces the contract itself too (except the UTF-8 check, which only the front makes), so OPA gives the same golden decisions without the front. |
+| `service/opa_front.py` | Thin AuthZEN front: request → `POST /v1/data/tes/authz/allow` → `{"decision": bool}` |
+| `harness/openfga/model.fga`, `model.json` | The OpenFGA model (DSL to read, JSON to load; a test checks that they agree). |
+| `harness/openfga/setup.py` | Creates the store, writes the model, generates the tuples from the data file, and records the IDs for the shim. |
+| `harness/openfga/openfga_shim.py` | The thin shim from spec [§7](specification.md#7-reference-decision-service-and-engines) (mapping below). |
+| `harness/stub/recording_pdp.py` | Recording stub PDP with a control API, for hook conformance (layer 1). |
+| `harness/oidc/issuer.py`, `harness/oidc/minijose.py` | Mock OIDC issuer (two issuers, `a` and `b`) with a control API: discovery, JWKS with scriptable rotation, RS256 JWT and opaque access tokens, userinfo in JSON and JWT mode, scripted userinfo failures. Standard library only (test-only RSA; see [Mock OIDC issuer](adding-a-tes.md#mock-oidc-issuer)). |
+| `harness/oidc/__init__.py` | Client for the issuer (`harness.oidc`): `OIDC.token_for(identity)` for adapters, plus key rotation and userinfo scripting for tests. |
+| `harness/golden/` | Golden AuthZEN requests with expected decisions (`requests/`, generated from the spec's conformance cases; `<tes>/`, recorded by a TES's own hook tests, e.g. `poiesis/`), the hook-side golden `create` request (`hook/`) and the URL stripping cases. |
+| `harness/` | Engine registry, golden loading and diffing (`harness/golden/__init__.py`), stub client, TES-under-test interface (`harness/tes/__init__.py`). |
+| `harness/tes/mock/` | An in-process mock TES with the hook (test-only; executable form of the spec [§6](specification.md#6-the-hook) pseudo-code), with OIDC AuthN against the mock issuer and the optional userinfo lookup of spec [§3.6](specification.md#36-userinfo-identity-resolution-in-the-tes). |
+| `docker-compose.yaml` | The engines, shims, stub, mock OIDC issuer and setup job, with pinned images, `tes-authz-*` container names and loopback ports. |
+| `Dockerfile`, `service/opa_service.py` | The [container image](image.md) of the OPA decision service: OPA, the front and the policy of the release in one container, published by `.github/workflows/release.yml`. |
 
 ### What phase 2 needs
 
-- **Mock OIDC issuer:** done (`oidc/`, compose service `oidc`; see [Add a TES](adding-a-tes.md)). Every adapter still needs its `token()` and OIDC wiring.
+- **Mock OIDC issuer:** done (`harness/oidc/`, compose service `oidc`; see [Add a TES](adding-a-tes.md)). Every adapter still needs its `token()` and OIDC wiring.
 - **Adapters** for Poiesis (kind), TESK (kind), Funnel and TESP (compose), each mapping `HookConfig` onto its configuration keys (spec [§4.2](specification.md#42-configuration-keys)).
 - **Cases the mock TES can't exercise:** 1 and 22 per TES; 23 and 23b (startup refusals); 24 (Funnel over gRPC, with grpcurl or a Go test). Add them to `tests/conformance/` gated on adapter `features`, and give case 22 a per-TES expectation (today it runs for `mock` only). The userinfo cases 6b, 20 and 21 are in the suite and run for every adapter with the `userinfo` feature.
-- **More golden requests from each TES** in `golden/<tes>/`, like Poiesis's in `golden/poiesis/` (the harness reads every such directory): each needs a `reference_policy` expectation (in the wrapper or in `golden/expectations.json`), its service ID in the policy's `services`, and placeholders for owner and issuer values.
-- **A home and CI:** done: this repository; the `Integration` job of the `CI` workflow runs `make test` (Docker, with the images of `compose.yaml`).
+- **More golden requests from each TES** in `harness/golden/<tes>/`, like Poiesis's in `harness/golden/poiesis/` (the harness reads every such directory): each needs a `reference_policy` expectation (in the wrapper or in `harness/golden/expectations.json`), its service ID in the policy's `services`, and placeholders for owner and issuer values.
+- **A home and CI:** done: this repository; the `Integration` job of the `CI` workflow runs `make test` (Docker, with the images of `docker-compose.yaml`).
 - **Further engines when needed:** Cedar and Casbin (they use `expand_prefixes`), Cerbos and Topaz (whose behaviour is still unverified).

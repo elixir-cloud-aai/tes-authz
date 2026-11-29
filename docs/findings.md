@@ -2,7 +2,7 @@
 
 Spec claims checked against running software.
 
-Results come from OPA 1.22.4 and OpenFGA v1.22.1 (`OPENFGA_EXPERIMENTALS=authzen`), and are pinned by `tests/test_findings.py` and `tests/test_common.py`.
+Results come from OPA 1.22.4 and OpenFGA v1.22.1 (`OPENFGA_EXPERIMENTALS=authzen`), and are pinned by `tests/integration/test_findings.py` and `tests/unit/service/test_common.py`.
 
 | # | Spec claim | Result | Evidence |
 |---|---|---|---|
