@@ -6,7 +6,7 @@ Golden files come from three places:
   spec's conformance cases);
 * ``harness/golden/<tes>/``: requests a TES recorded in its own hook tests (e.g.
   ``harness/golden/poiesis/``), every subdirectory of ``harness/golden/`` except
-  ``requests/`` and ``hook/``;
+  ``requests/``, ``hook/``, ``__pycache__/`` and hidden ones;
 * every directory in ``TES_AUTHZ_GOLDEN_DIRS`` (``:``-separated), for
   recordings kept outside this repository; they add to the others. A
   directory that does not exist is an error, as is one that
@@ -38,7 +38,7 @@ GOLDEN_ROOT = Path(__file__).resolve().parent
 SERVICE_ROOT = GOLDEN_ROOT.parents[1]
 LOCAL_DIR = GOLDEN_ROOT / "requests"
 EXPECTATIONS = GOLDEN_ROOT / "expectations.json"
-NOT_RECORDINGS = frozenset({"requests", "hook"})
+NOT_RECORDINGS = frozenset({"requests", "hook", "__pycache__"})
 """Subdirectories of ``harness/golden/`` that hold no TES recordings."""
 
 MASK = "<masked>"

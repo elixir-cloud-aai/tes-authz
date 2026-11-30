@@ -126,9 +126,9 @@ def test_golden_dirs_setting_rejects_overlapping_directories(monkeypatch, tmp_pa
 
 
 def test_hidden_and_linked_non_recordings_are_skipped(monkeypatch, tmp_path):
-    """Hidden directories and links to `hook/` under `harness/golden/` are no recordings."""
+    """Hidden directories, `__pycache__` and links to `hook/` under `harness/golden/` are no recordings."""
     root = tmp_path / "golden"
-    for name in ("requests", "hook", "poiesis", ".ipynb_checkpoints"):
+    for name in ("requests", "hook", "poiesis", ".ipynb_checkpoints", "__pycache__"):
         (root / name).mkdir(parents=True)
     os.symlink(root / "hook", root / "linked")
     monkeypatch.setattr(golden, "GOLDEN_ROOT", root)
