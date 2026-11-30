@@ -1,6 +1,11 @@
+[![ELIXIR On-Cloud](images/logo_elixir_on_cloud.png#only-light)](https://elixir-on.cloud/)
+[![ELIXIR On-Cloud](images/logo_elixir_on_cloud_night.png#only-dark)](https://elixir-on.cloud/)
+
 # TES AuthZ
 
-**`tes-authzen/1`** is a specification for authorizing requests to GA4GH Task Execution Service (TES) implementations: a TES asks an external decision service, over [AuthZEN 1.0](https://openid.net/specs/authorization-api-1_0.html), whether a caller may create, read, list or cancel tasks, so that access policy lives in one place instead of in every TES. The specification is a **draft** (draft 3, accepted for implementation on 2026-11-16): read it on the [Specification](specification.md) page (source: [`spec/tes-authzen-1.md`](https://github.com/elixir-cloud-aai/tes-authz/blob/dev/spec/tes-authzen-1.md)). Its extension `tes-authzen/2`, which Poiesis sends, is described in [§12](specification.md#12-tes-authzen2-delta-to-1), and the current profile `tes-authzen/3` (operations switched on per deployment, owner on create, list scope, no task set `all` in requests) in [§13](specification.md#13-tes-authzen3-delta-to-2).
+--8<-- "README.md:synopsis"
+
+Read the specification on the [Specification](specification.md) page. Its extension `tes-authzen/2`, which Poiesis sends, is described in [§12](specification.md#12-tes-authzen2-delta-to-1), and the current profile `tes-authzen/3` (operations switched on per deployment, owner on create, list scope, no task set `all` in requests) in [§13](specification.md#13-tes-authzen3-delta-to-2).
 
 A TES keeps authentication (OIDC), an owner stamped on every task, and a thin hook that asks one standard AuthZEN Access Evaluation per decision; everything that is policy lives in a decision service of the operator's choice. By default a TES asks the decision service only on create and returns, lists and cancels only the caller's own tasks itself (owner only; no admin views, sharing belongs in clients); operators can hand further operations to the decision service, which then decides them alone. Without configuration, every TES behaves as today. The specification covers:
 
@@ -70,3 +75,7 @@ The repository root holds the specification (`spec/`), the decision service that
 - **More golden requests from each TES** in `harness/golden/<tes>/`, like Poiesis's in `harness/golden/poiesis/` (the harness reads every such directory): each needs a `reference_policy` expectation (in the wrapper or in `harness/golden/expectations.json`), its service ID in the policy's `services`, and placeholders for owner and issuer values.
 - **A home and CI:** done: this repository; the `Integration` job of the `CI` workflow runs `make test` (Docker, with the images of `docker-compose.yaml`).
 - **Further engines when needed:** Cedar and Casbin (they use `expand_prefixes`), Cerbos and Topaz (whose behaviour is still unverified).
+
+## Citation
+
+--8<-- "README.md:citation"
