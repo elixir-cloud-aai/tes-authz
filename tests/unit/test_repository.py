@@ -10,7 +10,7 @@ GITHUB_CONTRIBUTING_DIRS = (".", "docs", ".github")
 """Directories where GitHub picks up a contributing guide."""
 
 
-def test_releases_come_from_main() -> None:
+def test_check_release_keeps_its_default_branch() -> None:
     """The release workflow accepts only commits on `main` (check-release's default).
 
     The organisation's branch policy is `dev` + `main`: `main` points to the

@@ -41,8 +41,8 @@ Features and fixes are merged into `dev`, the default branch. Branch `main`
 only ever moves forward to commits of `dev` that are released, and the
 release workflow (`.github/workflows/release.yml`) fails unless the tagged
 commit is on `main`. Until the first release, the repository has no `main`:
-the first `git push origin <sha>:main` below creates it, and every later one
-fast-forwards it.
+the first `git push origin <sha>:refs/heads/main` below creates it (a bare
+`<sha>:main` can't create a branch), and every later one fast-forwards it.
 
 1. A release-prep pull request sets the version in `pyproject.toml` and the
    version and `date-released` in `CITATION.cff` (which Zenodo archives with
@@ -54,20 +54,22 @@ fast-forwards it.
    to `dev`, a maintainer releases version `X.Y.Z` from it in a new
    worktree (so that the checkout, which may have changes of its own, stays
    as it is), stopping at the first error and removing the worktree in any
-   case:
+   case (POSIX shell, e.g. Bash or Zsh):
 
     ```sh
     git fetch origin &&
     git worktree add --detach ../tes-authz-release <sha> &&
     (
       cd ../tes-authz-release &&
-      git push origin <sha>:main &&  # fails unless it is a fast-forward
+      git push origin <sha>:refs/heads/main &&  # fails unless it is a fast-forward
       git tag -s vX.Y.Z <sha> -m "vX.Y.Z" &&
       git push origin vX.Y.Z
     )
     git worktree remove ../tes-authz-release
     ```
 
+    If the push to `main` is rejected, nothing is tagged: `main` has commits
+    that `<sha>` lacks, so release from a commit of `dev` that contains them.
     If only the push of the tag failed, push it again (`git push origin
     vX.Y.Z`) instead of repeating the steps: `git tag -s` refuses to replace
     the existing tag. The tag needs a signature that GitHub verified (a GPG
@@ -75,11 +77,12 @@ fast-forwards it.
     workflow fails before anything is built.
 
 3. The workflow checks the tag, the commit (on `main`, CI passed for its
-   push to `dev`), the versions and the notes, then builds the image and pushes it by digest, scans it (Trivy; fixable
-   critical and high findings fail the release, `.trivyignore.yaml` lists
-   the accepted ones), signs it, attests it and tags it `<version>`, and
-   creates the GitHub release. Pushing and tagging the image need approval
-   in the `release` environment.
+   push to `dev`), the versions and the notes, then builds the image and
+   pushes it by digest, scans it (Trivy; fixable critical and high findings
+   fail the release, `.trivyignore.yaml` lists the accepted ones), signs it,
+   attests it and tags it `<version>`, and creates the GitHub release.
+   Pushing and tagging the image need approval in the `release`
+   environment.
 
 The image build installs the Debian updates available at that time (see
 [OS packages](../image.md#os-packages)), so a build of an unchanged commit, in
