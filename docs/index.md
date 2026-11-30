@@ -1,4 +1,5 @@
-[![ELIXIR On-Cloud](images/logo_elixir_on_cloud.png)](https://elixir-on.cloud/)
+[![ELIXIR On-Cloud](images/logo_elixir_on_cloud.png#only-light)](https://elixir-on.cloud/)
+[![ELIXIR On-Cloud](images/logo_elixir_on_cloud_night.png#only-dark)](https://elixir-on.cloud/)
 
 # TES AuthZ
 

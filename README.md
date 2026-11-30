@@ -45,8 +45,8 @@ the findings and the release notes.
 With [Git](https://git-scm.com/book/en/v2/Getting-Started-Installing-Git),
 [Docker](https://docs.docker.com/get-docker/) with the [Compose
 plugin](https://docs.docker.com/compose/install/) (version 2),
-[uv](https://docs.astral.sh/uv/), `make` and [jq](https://jqlang.org/)
-installed, clone the repository and start the decision services, the stub and
+[uv](https://docs.astral.sh/uv/), Python 3, `make`, `curl` and
+[jq](https://jqlang.org/) installed, clone the repository and start the decision services, the stub and
 the mock OIDC issuer:
 
 ```bash
