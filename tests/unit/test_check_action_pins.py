@@ -154,11 +154,22 @@ def test_main_defaults_to_the_arguments_and_current_directory(tmp_path: Path, mo
         ("- uses: Elixir-Cloud-AAI/.github/actions/gate@dev", "not pinned to a commit SHA"),
         ("- uses: elixir-cloud-aai/.github@dev", "not pinned to a commit SHA"),
         (f"- {{name: a, uses: elixir-cloud-aai/.github/actions/gate@{SHA}}} # v1.3.0", "can't check"),
+        ("- 'uses': elixir-cloud-aai/.github/actions/gate@dev", "not pinned to a commit SHA"),
+        ('- "uses": elixir-cloud-aai/.github/actions/gate@dev', "not pinned to a commit SHA"),
+        (f"- {{name: a, 'uses': elixir-cloud-aai/.github/actions/gate@{SHA}}} # v1.3.0", "can't check"),
     ],
 )
 def test_reports_uses_in_other_forms(tmp_path: Path, line: str, message: str) -> None:
-    """Other spellings of the owner and the bare repository are checked; flow style is reported."""
+    """Other spellings of the owner and the `uses` key and the bare repository are checked; flow style is reported."""
     root = _workflow(tmp_path, f"      {line}\n")
     findings = pins.check(pins.find_pins(root), TAGS)
     assert len(findings) == 1
     assert message in findings[0]
+
+
+@pytest.mark.parametrize("key", ["'uses'", '"uses"'])
+def test_accepts_quoted_uses_keys(tmp_path: Path, key: str) -> None:
+    """A release pin under a quoted `uses` key is parsed like an unquoted one."""
+    root = _workflow(tmp_path, f"      - {key}: elixir-cloud-aai/.github/actions/gate@{SHA} # v1.3.0\n")
+    assert pins.find_pins(root) == [pins.Pin(".github/workflows/ci.yml", 1, SHA, "v1.3.0")]
+    assert pins.check(pins.find_pins(root), TAGS) == []

@@ -54,9 +54,10 @@ the first `git push origin <sha>:refs/heads/main` below creates it (a bare
    before anything is published: the notes (present, no `TODO`, the
    organisation's format) and that every action of `elixir-cloud-aai/.github`
    is pinned to the commit of the release its comment names
-   (`python scripts/check_action_pins.py`). Its findings are warnings on
-   pull requests and fail CI on pushes to `dev`, which the release requires
-   to pass. Once the version is tagged, the job checks only the tagged
+   (`python scripts/check_action_pins.py`). Its findings, also checks it
+   can't run (e.g. an unreachable tag or checker), are warnings on pull
+   requests and in forks and fail CI on pushes to `dev`, which the release
+   requires to pass. Once the version is tagged, the job checks only the tagged
    commit and skips later ones.
 2. Once it is merged and CI passed for the push of its merge commit `<sha>`
    to `dev`, a maintainer releases version `X.Y.Z` from it in a new

@@ -6,7 +6,7 @@ Releases tag the image with the version (e.g. `0.1.0`, no `v`), sign it and atte
 
 ## Development images
 
-Each push to `dev` whose tests and image scan pass publishes an image of that commit (the release readiness checks don't gate it), tagged `dev` (moving: the newest published commit of `dev`) and `sha-<commit>` (the full commit SHA), for testing the current head before a release, e.g. a TES chart with the decision service as a sidecar. Like release images, they are scanned before they are tagged, signed and attested (see [Verify an image](#verify-an-image)). They are unreleased: their policy and contract may change with the next commit, so don't run them in production, and pin a digest rather than the `dev` tag. A commit that is no longer the head of `dev` when its CI run finishes is not published, so not every commit has a `sha-<commit>` image.
+Each push to `dev` whose tests and image scan pass publishes an image of that commit (the release readiness checks don't gate it), tagged `sha-<commit>` (the full commit SHA; set once and never moved, also on re-runs) and `dev` (moving: the newest published commit of `dev`), for testing the current head before a release, e.g. a TES chart with the decision service as a sidecar. Like release images, they are scanned before they are tagged, signed and attested (see [Verify an image](#verify-an-image)). They are unreleased: their policy and contract may change with the next commit, so don't run them in production, and pin a digest rather than the `dev` tag. Only a commit that is still the head of `dev` when its image is published moves `dev`; a newer commit moves it once its own run passes.
 
 ## What runs
 

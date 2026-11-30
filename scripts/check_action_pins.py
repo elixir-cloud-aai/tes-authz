@@ -27,10 +27,12 @@ SHARED = "elixir-cloud-aai/.github"
 SHARED_URL = f"https://github.com/{SHARED}"
 SHA = re.compile(r"[0-9a-f]{40}")
 """A full commit SHA, as pins have."""
+# The `uses` key, also quoted, as YAML allows
+KEY = r"""(?:uses|'uses'|"uses")"""
 # A `uses:` of the shared repository (step or job), with its ref and comment;
 # the owner in any case, as GitHub accepts it
 USES = re.compile(
-    r"^\s*(?:-\s+)?uses:\s*['\"]?" + re.escape(SHARED) + r"(?:/[^@\s'\"#]+)?"
+    r"^\s*(?:-\s+)?" + KEY + r":\s*['\"]?" + re.escape(SHARED) + r"(?:/[^@\s'\"#]+)?"
     r"(?:@(?P<ref>[^\s'\"#]+))?['\"]?\s*(?:#\s*(?P<comment>.*))?$",
     re.IGNORECASE,
 )
@@ -38,7 +40,7 @@ USES = re.compile(
 # after `{` or `,`, e.g. in flow style), which is reported rather than left
 # unchecked; text in scripts (e.g. `echo 'uses: ...'`) is no key
 MENTION = re.compile(
-    r"(?:^\s*(?:-\s*)?|[{,]\s*)uses:\s*['\"]?" + re.escape(SHARED) + r"(?![\w.-])",
+    r"(?:^\s*(?:-\s*)?|[{,]\s*)" + KEY + r":\s*['\"]?" + re.escape(SHARED) + r"(?![\w.-])",
     re.IGNORECASE,
 )
 VERSION = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+")
