@@ -176,7 +176,8 @@ class Tesk:
             "-v", f"{state / 'service-info.yaml'}:/tesk/service-info.yaml:ro",
             IMAGE, "java", "-jar", "/tesk/tesk.jar",
         ]  # fmt: skip
-        subprocess.run(command, check=True, capture_output=True, timeout=120)  # noqa: S603
+        # Test harness only: the image, jar and kubeconfig are the developer's own settings
+        subprocess.run(command, check=True, capture_output=True, timeout=120)  # noqa: S603  # nosemgrep
         base = f"http://127.0.0.1:{PORT}{BASE_PATH}"
         _wait(base + "/service-info")
         return base

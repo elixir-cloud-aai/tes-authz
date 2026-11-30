@@ -133,7 +133,8 @@ class Funnel:
         path.write_text(json.dumps(configuration(config)))
         path.chmod(0o600)
         command = [BINARY, "server", "run", "--config", str(path)]
-        self._process = subprocess.Popen(command, cwd=STATE)  # noqa: S603
+        # Test harness only: the binary and config path are the developer's own settings
+        self._process = subprocess.Popen(command, cwd=STATE)  # noqa: S603  # nosemgrep
         base = f"http://127.0.0.1:{HTTP_PORT}/ga4gh/tes/v1"
         _wait(base + "/service-info", self._process)
         return base

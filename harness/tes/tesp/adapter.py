@@ -130,9 +130,11 @@ class Tesp:
         if self._hold is None and "TES_AUTHZ_TESP_PULSAR" not in os.environ:
             self._hold = _Hold(HOLD_PORT)
         drop = f"import pymongo; pymongo.MongoClient({MONGO_URI!r}).drop_database('tesp')"
-        subprocess.run([PYTHON, "-c", drop], check=True, timeout=30)  # noqa: S603
+        # Test harness only: the interpreter and TESP checkout are the developer's own settings
+        subprocess.run([PYTHON, "-c", drop], check=True, timeout=30)  # noqa: S603  # nosemgrep
         command = [PYTHON, "-m", "uvicorn", "tesp_api.tesp_api:app", "--host", "127.0.0.1", "--port", str(PORT)]
-        self._process = subprocess.Popen(command, cwd=TESP_DIR, env=self._environment(config))  # noqa: S603
+        # Test harness only: the interpreter and TESP checkout are the developer's own settings
+        self._process = subprocess.Popen(command, cwd=TESP_DIR, env=self._environment(config))  # noqa: S603  # nosemgrep
         base = f"http://127.0.0.1:{PORT}/v1"
         _wait(base + "/service-info", "TESP", self._process)
         return base
