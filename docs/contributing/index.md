@@ -49,7 +49,14 @@ the first `git push origin <sha>:refs/heads/main` below creates it (a bare
    each release), and adds the curated notes `docs/releases/<version>.md`
    (in the organisation's format; add them to the `nav` of `mkdocs.yml`, or
    the strict docs build fails). Each version, also each pre-release, needs
-   its own such change.
+   its own such change. From then on, until the version is tagged, CI's
+   "Release readiness" job checks what the release workflow will check
+   before anything is published: the notes (present, no `TODO`, the
+   organisation's format) and that every action of `elixir-cloud-aai/.github`
+   is pinned to the commit of the release its comment names
+   (`python scripts/check_action_pins.py`). Its findings are warnings on
+   pull requests and fail CI on pushes to `dev`, which the release requires
+   to pass.
 2. Once it is merged and CI passed for the push of its merge commit `<sha>`
    to `dev`, a maintainer releases version `X.Y.Z` from it in a new
    worktree (so that the checkout, which may have changes of its own, stays

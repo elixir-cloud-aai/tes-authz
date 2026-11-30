@@ -2,7 +2,11 @@
 
 The image `docker.io/elixircloud/tes-authz` is the OPA reference decision service in one container: OPA, the AuthZEN front (`service/opa_front.py`) and the reference policy (`service/policy/`) of the release it is built from. It holds no policy data and no settings: you mount your copy of the policy data and set the rest in the environment. It is meant to run next to a TES, e.g. as a sidecar of the TES API pod, or on its own, like the [Kubernetes manifest](operators.md#kubernetes).
 
-Releases tag the image with the version (e.g. `0.1.0`, no `v`), sign it and attest its build provenance; nothing is tagged `latest`. The policy in an image is that of its release, so a new policy means a new image. To try a commit between releases, build it from a checkout: `docker build -t tes-authz .`. The [release notes](releases/0.1.0.md) list what each release brings.
+Releases tag the image with the version (e.g. `0.1.0`, no `v`), sign it and attest its build provenance; nothing is tagged `latest`. The policy in an image is that of its release, so a new policy means a new image. To try the current state of `dev` between releases, use a [development image](#development-images), or build one from a checkout: `docker build -t tes-authz .`. The [release notes](releases/0.1.0.md) list what each release brings.
+
+## Development images
+
+Each push to `dev` that passes CI publishes an image of that commit, tagged `dev` (moving: always the newest commit of `dev`) and `sha-<commit>` (the full commit SHA), for testing the current head before a release, e.g. a TES chart with the decision service as a sidecar. Like release images, they are scanned before they are tagged, signed and attested (see [Verify an image](#verify-an-image)). They are unreleased: their policy and contract may change with the next commit, so don't run them in production, and pin a digest rather than the `dev` tag.
 
 ## What runs
 
@@ -104,3 +108,13 @@ gh attestation verify "oci://$image" --repo elixir-cloud-aai/tes-authz
 ```
 
 Pin the digest that these commands verified in your deployment.
+
+A [development image](#development-images) is signed by CI instead, on a push to `dev`:
+
+```sh
+image=docker.io/elixircloud/tes-authz:dev   # or :sha-<commit>
+cosign verify "$image" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity 'https://github.com/elixir-cloud-aai/tes-authz/.github/workflows/ci.yml@refs/heads/dev'
+gh attestation verify "oci://$image" --repo elixir-cloud-aai/tes-authz
+```
