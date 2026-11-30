@@ -34,9 +34,13 @@ USES = re.compile(
     r"(?:@(?P<ref>[^\s'\"#]+))?['\"]?\s*(?:#\s*(?P<comment>.*))?$",
     re.IGNORECASE,
 )
-# Any other mention of the shared repository after `uses:` (e.g. in flow
-# style), which is reported as not pinned rather than left unchecked
-MENTION = re.compile(r"uses:\s*['\"]?" + re.escape(SHARED) + r"(?![\w.-])", re.IGNORECASE)
+# Any other `uses:` key of the shared repository (at the start of a line or
+# after `{` or `,`, e.g. in flow style), which is reported rather than left
+# unchecked; text in scripts (e.g. `echo 'uses: ...'`) is no key
+MENTION = re.compile(
+    r"(?:^\s*(?:-\s*)?|[{,]\s*)uses:\s*['\"]?" + re.escape(SHARED) + r"(?![\w.-])",
+    re.IGNORECASE,
+)
 VERSION = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+")
 """A release tag of the shared repository, the first word of a pin's comment."""
 
@@ -50,12 +54,15 @@ class Pin:
         line: The line number (from 1).
         ref: The ref after `@` (empty if there is none).
         version: The release named in the comment (empty if there is none).
+        parsed: Whether the line is a `uses:` of its own; other mentions
+            (e.g. in flow style) can't be checked.
     """
 
     path: str
     line: int
     ref: str
     version: str
+    parsed: bool = True
 
 
 def find_pins(root: Path) -> list[Pin]:
@@ -76,7 +83,8 @@ def find_pins(root: Path) -> list[Pin]:
                 version = VERSION.fullmatch(words[0]) if words else None
                 ref, release = match["ref"] or "", version.group(0) if version else ""
             elif MENTION.search(line) and not line.lstrip().startswith("#"):
-                ref, release = "", ""
+                found.append(Pin(path.relative_to(root).as_posix(), number, "", "", parsed=False))
+                continue
             else:
                 continue
             found.append(Pin(path=path.relative_to(root).as_posix(), line=number, ref=ref, version=release))
@@ -119,7 +127,12 @@ def check(found: Sequence[Pin], tags: dict[str, str]) -> list[str]:
     """
     findings = []
     for pin in found:
-        if not SHA.fullmatch(pin.ref):
+        if not pin.parsed:
+            problem = (
+                f"can't check this use of {SHARED}: write it as "
+                "`uses: <action>@<commit SHA> # vX.Y.Z` on a line of its own"
+            )
+        elif not SHA.fullmatch(pin.ref):
             problem = f"{SHARED} is not pinned to a commit SHA ('{pin.ref}')"
         elif not pin.version:
             problem = f"the pin of {SHARED} has no release comment ('# vX.Y.Z')"

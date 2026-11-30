@@ -39,7 +39,8 @@ def test_finds_pins_of_actions_and_workflows(tmp_path: Path) -> None:
         f"      - uses: elixir-cloud-aai/.github/actions/gate@{SHA} # v1.3.0\n"
         "      - uses: actions/checkout@abc # v1\n"
         f"  b:\n    uses: elixir-cloud-aai/.github/.github/workflows/x.yml@{OTHER}  # v1.1.0\n"
-        "  # uses: elixir-cloud-aai/.github/actions/gate@dev\n",
+        "  # uses: elixir-cloud-aai/.github/actions/gate@dev\n"
+        "      - run: echo 'uses: elixir-cloud-aai/.github/actions/gate@dev'\n",
     )
     found = pins.find_pins(root)
     assert [(p.line, p.ref, p.version) for p in found] == [(4, SHA, "v1.3.0"), (7, OTHER, "v1.1.0")]
@@ -148,16 +149,16 @@ def test_main_defaults_to_the_arguments_and_current_directory(tmp_path: Path, mo
 
 
 @pytest.mark.parametrize(
-    "line",
+    ("line", "message"),
     [
-        "- uses: Elixir-Cloud-AAI/.github/actions/gate@dev",
-        "- {name: a, uses: elixir-cloud-aai/.github/actions/gate@dev}",
-        "- uses: elixir-cloud-aai/.github@dev",
+        ("- uses: Elixir-Cloud-AAI/.github/actions/gate@dev", "not pinned to a commit SHA"),
+        ("- uses: elixir-cloud-aai/.github@dev", "not pinned to a commit SHA"),
+        (f"- {{name: a, uses: elixir-cloud-aai/.github/actions/gate@{SHA}}} # v1.3.0", "can't check"),
     ],
 )
-def test_reports_uses_in_other_forms(tmp_path: Path, line: str) -> None:
-    """Other spellings of the owner, flow style and the bare repository are checked too."""
+def test_reports_uses_in_other_forms(tmp_path: Path, line: str, message: str) -> None:
+    """Other spellings of the owner and the bare repository are checked; flow style is reported."""
     root = _workflow(tmp_path, f"      {line}\n")
     findings = pins.check(pins.find_pins(root), TAGS)
     assert len(findings) == 1
-    assert "not pinned to a commit SHA" in findings[0]
+    assert message in findings[0]

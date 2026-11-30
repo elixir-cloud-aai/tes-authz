@@ -109,7 +109,7 @@ gh attestation verify "oci://$image" --repo elixir-cloud-aai/tes-authz
 
 Pin the digest that these commands verified in your deployment.
 
-A [development image](#development-images) is signed by CI instead, on a push to `dev`. As `dev` moves, resolve the tag to a digest first, then verify and pin that digest:
+A [development image](#development-images) is signed by CI instead, on a push to `dev`. As `dev` moves, resolve the tag to a digest first (with Docker's `buildx` and `jq`), then verify and pin that digest:
 
 ```sh
 repo=docker.io/elixircloud/tes-authz
