@@ -1,7 +1,7 @@
 """Checks of spec claims marked unverified or taken from documentation.
 
 Each test pins one observed behaviour of the pinned engine versions; the
-README's findings section reports the results.
+findings page (`docs/findings.md`) reports the results.
 """
 
 from __future__ import annotations
