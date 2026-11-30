@@ -471,7 +471,7 @@ Cases 1 and 22 have per-TES expectations (built-in defaults differ, §5); all ot
 - Mock OIDC issuer (discovery, JWKS, userinfo; mints JWTs and accepts opaque tokens at userinfo for TESK).
 - Recording stub PDP with a control endpoint for scripted decisions.
 - One TES-agnostic pytest suite over HTTP, plus a Go test (or grpcurl) for Funnel's gRPC case; per-TES fixtures (kind for Poiesis and TESK, docker compose for Funnel and TESP).
-- Golden requests and the URL-stripping cases live with the suite; layer 2 replays them. Home: this repository (`harness/`, `golden/`), shared by phase 1 and phase 2; each TES's CI pulls it for its layer 1.
+- Golden requests and the URL-stripping cases live with the suite; layer 2 replays them. Home: this repository (`harness/`, `harness/golden/`), shared by phase 1 and phase 2; each TES's CI pulls it for its layer 1.
 
 ## 9. Delivery to Poiesis
 

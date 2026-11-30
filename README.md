@@ -32,13 +32,13 @@ Needs Docker with Compose, `uv` and `make`:
 make test     # lint, types, `opa check`, start services, all suites, stop and remove
 make up       # start only (OPA front on 18190, OpenFGA shim on 18191, ...)
 make down     # stop and remove containers and the state volume
-make kubernetes  # deploy deploy/kubernetes/ to the current kubectl context (e.g. kind) and test it
+make kubernetes  # deploy deployment/ to the current kubectl context (e.g. kind) and test it
 ```
 
 The services are a local test setup: the engines' own APIs are published
 unauthenticated. Read [Getting started][docs-getting-started] first. To
 run the OPA decision service on Kubernetes, see [Operators][docs-operators]
-(`deploy/kubernetes/`).
+(`deployment/`).
 
 ## Documentation
 
@@ -51,9 +51,9 @@ The documentation is at <https://tes-authz.readthedocs.io> (sources in
 - [Operators][docs-operators]: reference policy, OpenFGA mapping,
   deployment notes
 - [Adding a TES][docs-adding-a-tes] and [adding an
-  engine][docs-adding-an-engine]: adapters, the mock OIDC issuer, one
+  engine][docs-adding-an-engine]: adapters, the mock OIDC issuer
+- [Testing][docs-testing]: test levels and layers, golden requests, one
   stack per worktree
-- [Testing][docs-testing]: test layers and golden requests
 - [Findings][docs-findings]: spec claims checked against running software
 - [Contributing][docs-contributing]: the development workflow
 - [Release notes][docs-releases]: what each release brings

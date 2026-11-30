@@ -4,17 +4,17 @@ severity: error
 message: Token decoded without verifying its signature
 note: |
   Claims of unverified tokens must not reach a decision: use `verify_jwt()`
-  (`oidc/minijose.py`) or PyJWT's `jwt.decode()` with a key and fixed
+  (`harness/oidc/minijose.py`) or PyJWT's `jwt.decode()` with a key and fixed
   algorithms. A use that only selects how to verify (e.g. reads `iss` to
   pick a pinned issuer's JWKS) may suppress the finding, on the line
   before, with `# ast-grep-ignore: unverified-token-claims` and the reason.
   Import PyJWT as a module (`import jwt`), not its decoders by name. Not
   detected: options passed in a variable, and tokens decoded by hand
   (base64 and JSON).
-# The definition in `oidc/minijose.py` (used by `verify_jwt()`) and tests
+# The definition in `harness/oidc/minijose.py` (used by `verify_jwt()`) and tests
 # that inspect tokens they minted are exempt
 ignores:
-  - oidc/minijose.py
+  - harness/oidc/minijose.py
   - tests/**
 rule:
   any:

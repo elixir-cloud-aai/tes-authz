@@ -4,7 +4,7 @@ Case numbers refer to spec draft 3, section 8.2. The userinfo cases (6b,
 20, 21) run for adapters with the ``userinfo`` feature, against the mock
 OIDC issuer. Startup checks (23, 30) and gRPC (24) need features the mock
 TES lacks or has only in process; the mock's startup checks are unit-tested
-in ``tests/test_mock_settings.py``.
+in ``tests/unit/harness/test_mock_settings.py``.
 
 By default only ``CreateTask`` asks the decision service; ``ALL_OPERATIONS``
 switches on the other three (``authz.operations``, spec section 3).
@@ -26,7 +26,9 @@ from .conftest import ALICE, BOB, CAROL, NEAR_MISS, SCOPE, SERVICE_CLIENT, SUBGR
 
 pytestmark = pytest.mark.services
 
-GOLDEN_CREATE = json.loads((Path(__file__).resolve().parents[2] / "golden" / "hook" / "create.json").read_text())
+GOLDEN_CREATE = json.loads(
+    (Path(__file__).resolve().parents[2] / "harness" / "golden" / "hook" / "create.json").read_text()
+)
 RULE = RequiredClaim("eduperson_entitlement", (), (VO + ":",))
 ALLOWLIST = ("eduperson_entitlement",)
 ALL_OPERATIONS = ("create", "get", "list", "cancel")

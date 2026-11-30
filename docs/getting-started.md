@@ -17,7 +17,7 @@ make down     # stop and remove containers and the state volume
 `scripts/test.sh [pytest args]` is what `make test` runs. Set `TES_AUTHZ_KEEP=1` to leave the services running afterwards. Try an evaluation by hand with `make up`, then:
 
 ```sh
-curl -s localhost:18190/access/v1/evaluation -d @<(jq .request golden/requests/create-member-subgroup.json)
+curl -s localhost:18190/access/v1/evaluation -d @<(jq .request harness/golden/requests/create-member-subgroup.json)
 ```
 
-To run a second stack next to this one (e.g. in another worktree), see [One stack per worktree](adding-a-tes.md#one-stack-per-worktree).
+To run a second stack next to this one (e.g. in another worktree), see [One stack per worktree](testing.md#one-stack-per-worktree).

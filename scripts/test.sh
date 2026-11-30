@@ -15,7 +15,7 @@ export UV_PROJECT_ENVIRONMENT="$root/.venv"
 export TES_AUTHZ_REQUIRE_SERVICES=1
 # Project and ports of this stack, set before the cleanup trap can run.
 eval "$(python3 "$root/harness/stack.py")"
-compose=(docker compose -p "$TES_AUTHZ_PROJECT" -f "$root/compose.yaml")
+compose=(docker compose -p "$TES_AUTHZ_PROJECT" -f "$root/docker-compose.yaml")
 
 cleanup() {
   if [[ "${TES_AUTHZ_KEEP:-0}" != "1" ]]; then
@@ -29,7 +29,7 @@ cd "$root"
 uv run --project "$root" ruff check .
 uv run --project "$root" ruff format --check .
 uv run --project "$root" mypy
-# With the OPA image and policy mount of compose.yaml
+# With the OPA image and policy mount of docker-compose.yaml
 "${compose[@]}" run --rm --no-deps --no-TTY opa check --strict /policy
 "${compose[@]}" up -d --wait
 uv run --project "$root" pytest -p no:cacheprovider "$@"

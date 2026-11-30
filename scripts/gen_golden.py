@@ -1,9 +1,9 @@
 """Generate the phase-1 golden AuthZEN requests and URL stripping cases.
 
 Until the Poiesis hook writes golden requests from its own tests
-(``golden/<tes>/``), these files stand in for them: one file per
+(``harness/golden/<tes>/``), these files stand in for them: one file per
 conformance case that reaches the decision service, each with the decision
-the reference policy (``config/reference-policy.json``) must give.
+the reference policy (``service/reference-policy.json``) must give.
 
 Usage: ``python scripts/gen_golden.py [--check]``. ``--check`` exits 1 if
 the committed files differ from what the generator produces.
@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "golden"
+OUT = ROOT / "harness" / "golden"
 SERVICE = "tes-authz-test"
 ISS = "https://login.aai.lifescience-ri.eu/oidc/"
 VO = "urn:geant:lifescience-ri.eu:group:example-vo"
@@ -94,7 +94,7 @@ FRANK = subject("frank-sub")
 SERVICE_CLIENT = subject("service-account-proxy", None, client_id="protes", claims=False)
 SERVICE_CLIENT["properties"]["scope"] = ["openid"]
 LISTED_CLIENT_ID = "example-service-client"
-"""Client ID of the service client listed in ``config/reference-policy.json`` (with ``CLIENT_ISS``)."""
+"""Client ID of the service client listed in ``service/reference-policy.json`` (with ``CLIENT_ISS``)."""
 CLIENT_ISS = "https://login.example.org/oidc/"
 """Issuer of the listed service client: an example issuer, so the shipped data grants nothing real."""
 

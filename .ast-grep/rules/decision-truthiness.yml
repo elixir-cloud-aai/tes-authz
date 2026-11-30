@@ -11,10 +11,12 @@ note: |
   `is False` lets them through. Detected for `decision`, `result` and
   `allowed` variables and for `["decision"]`, `["result"]` and
   `.get(...)` lookups.
-# The decision path: shims and the mock TES
+# The decision path: the shims (the decision service's and OpenFGA's) and
+# the mock TES
 files:
-  - shims/**
-  - tes/mock/**
+  - service/**
+  - harness/openfga/openfga_shim.py
+  - harness/tes/mock/**
 utils:
   # A condition that tests the value itself, or its negation. `not` comes
   # first: the constraint on `$VALUE` is checked only after `any` has

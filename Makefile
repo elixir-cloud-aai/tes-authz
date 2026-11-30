@@ -1,6 +1,6 @@
 # TES_AUTHZ_PROJECT and TES_AUTHZ_PORT_BASE select this worktree's stack
 # (harness/stack.py); the defaults are the main checkout's.
-COMPOSE := eval "$$(python3 harness/stack.py)" && docker compose -p "$$TES_AUTHZ_PROJECT" -f compose.yaml
+COMPOSE := eval "$$(python3 harness/stack.py)" && docker compose -p "$$TES_AUTHZ_PROJECT" -f docker-compose.yaml
 export UV_CACHE_DIR := $(CURDIR)/.cache/uv
 export UV_PROJECT_ENVIRONMENT := $(CURDIR)/.venv
 
@@ -22,7 +22,7 @@ down:
 logs:
 	$(COMPOSE) logs --tail=100
 
-## Deploy deploy/kubernetes/ to the current kubectl context (e.g. kind) and test it.
+## Deploy deployment/ to the current kubectl context (e.g. kind) and test it.
 kubernetes:
 	bash scripts/test-kubernetes.sh
 

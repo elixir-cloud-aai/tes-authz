@@ -30,14 +30,14 @@ updates:
     groups:
       github-actions:
         patterns: ["*"]
-  # Images of the services in `compose.yaml` (engines and the Python image of
+  # Images of the services in `docker-compose.yaml` (engines and the Python image of
   # the shims, stub and mock OIDC issuer; `scripts/test.sh` runs `opa check`
-  # with the OPA image of `compose.yaml`). Python is bumped within its minor
+  # with the OPA image of `docker-compose.yaml`). Python is bumped within its minor
   # version only: CI tests with the same minor version (`python-version` in
   # `ci.yml`), so a new one is a change by hand in both places. A bump of
   # `opa` or `python` must also change the tag and index digest in
-  # `deploy/kubernetes/tes-authz.yaml`, in the same pull request
-  # (`tests/test_kubernetes.py` fails until then)
+  # `deployment/tes-authz.yaml`, in the same pull request
+  # (`tests/e2e/test_kubernetes.py` fails until then)
   - package-ecosystem: docker-compose
     directory: /
     labels: ["type: dependencies"]
@@ -51,9 +51,9 @@ updates:
         patterns: ["*"]
   # Base images of the decision service image (`Dockerfile`: OPA's static
   # binary and Python), tag and digest together. Python is bumped within
-  # its minor version only, as for `compose.yaml`. A new version (not only
-  # a new digest) must also be set in `compose.yaml`, in the same pull
-  # request (`tests/test_image.py` fails until then)
+  # its minor version only, as for `docker-compose.yaml`. A new version (not only
+  # a new digest) must also be set in `docker-compose.yaml`, in the same pull
+  # request (`tests/e2e/test_image.py` fails until then)
   - package-ecosystem: docker
     directory: /
     labels: ["type: dependencies"]
@@ -69,7 +69,7 @@ updates:
   # build: Python is bumped within its minor version only, as the pinned
   # Pulsar release may not install on a newer one
   - package-ecosystem: docker
-    directory: /tes/tesp/pulsar
+    directory: /harness/tes/tesp/pulsar
     labels: ["type: dependencies"]
     schedule:
       interval: monthly

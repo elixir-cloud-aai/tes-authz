@@ -14,10 +14,12 @@ note: |
 # The decision path: shims, the stub, the mock TES and the token handling
 # of the mock OIDC issuer
 files:
-  - shims/**
-  - stub/**
-  - tes/mock/**
-  - oidc/**
+  - service/**
+  - harness/openfga/openfga_shim.py
+  - harness/stub/**
+  - harness/tes/mock/**
+  - harness/oidc/issuer.py
+  - harness/oidc/minijose.py
 utils:
   allow-name:
     regex: ^["']?(decision|allow|allowed|result)["']?$

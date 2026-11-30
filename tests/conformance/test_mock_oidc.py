@@ -18,7 +18,7 @@ import pytest
 from harness.engines import STUB
 from harness.oidc import AUDIENCE, OidcClient, issuer_url
 from harness.stub_client import ALLOW, StubClient
-from tes.mock import server
+from harness.tes.mock import server
 
 from ..conftest import http
 

@@ -1,19 +1,19 @@
 # Container image
 
-The image `docker.io/elixircloud/tes-authz` is the OPA reference decision service in one container: OPA, the AuthZEN front (`shims/opa_front.py`) and the reference policy (`engines/opa/policy/`) of the release it is built from. It holds no policy data and no settings: you mount your copy of the policy data and set the rest in the environment. It is meant to run next to a TES, e.g. as a sidecar of the TES API pod, or on its own, like the [Kubernetes manifest](operators.md#kubernetes).
+The image `docker.io/elixircloud/tes-authz` is the OPA reference decision service in one container: OPA, the AuthZEN front (`service/opa_front.py`) and the reference policy (`service/policy/`) of the release it is built from. It holds no policy data and no settings: you mount your copy of the policy data and set the rest in the environment. It is meant to run next to a TES, e.g. as a sidecar of the TES API pod, or on its own, like the [Kubernetes manifest](operators.md#kubernetes).
 
 Releases tag the image with the version (e.g. `0.1.0`, no `v`), sign it and attest its build provenance; nothing is tagged `latest`. The policy in an image is that of its release, so a new policy means a new image. To try a commit between releases, build it from a checkout: `docker build -t tes-authz .`. The [release notes](releases/0.1.0.md) list what each release brings.
 
 ## What runs
 
-The entry point (`shims/opa_service.py`) checks that the policy data is a JSON object, starts OPA with the policy of the image and that data, waits until OPA is healthy, and then serves the front:
+The entry point (`service/opa_service.py`) checks that the policy data is a JSON object, starts OPA with the policy of the image and that data, waits until OPA is healthy, and then serves the front:
 
 | Port | What | Reachable |
 |---|---|---|
 | 8080 (`TES_AUTHZ_PORT`) | AuthZEN front: `POST /access/v1/evaluation`, `GET /.well-known/authzen-configuration`, `GET /health` | on `TES_AUTHZ_HOST` (default all interfaces) |
-| 8181 (`TES_AUTHZ_OPA_PORT`) | OPA's API, which answers only the front's decision query (`POST /v1/data/tes/authz/allow`, without query parameters such as `explain`, whose traces would show the data) and `GET /health`; everything else, such as changing or reading policy and data, gets `401` (OPA's `--authorization=basic` with `engines/opa/system/authz.rego`) | loopback only, which all containers of a pod share |
+| 8181 (`TES_AUTHZ_OPA_PORT`) | OPA's API, which answers only the front's decision query (`POST /v1/data/tes/authz/allow`, without query parameters such as `explain`, whose traces would show the data) and `GET /health`; everything else, such as changing or reading policy and data, gets `401` (OPA's `--authorization=basic` with `service/system/authz.rego`) | loopback only, which all containers of a pod share |
 
-To look into the policy or the data of a running service, evaluate them with `opa eval` on your copy of the data and the policy of the release instead; OPA's API won't show them. (The [Kubernetes manifest](operators.md#kubernetes) and `compose.yaml` run OPA without this API policy: there, OPA's loopback is not shared with a TES, and in compose its API is published for the tests on purpose.)
+To look into the policy or the data of a running service, evaluate them with `opa eval` on your copy of the data and the policy of the release instead; OPA's API won't show them. (The [Kubernetes manifest](operators.md#kubernetes) and `docker-compose.yaml` run OPA without this API policy: there, OPA's loopback is not shared with a TES, and in compose its API is published for the tests on purpose.)
 
 The front trusts its callers, as every decision service of the specification does: the claims in a request are those the TES took from a validated token. Only the TES may reach it: on loopback as a sidecar, or behind a NetworkPolicy as in the [Kubernetes manifest](operators.md#kubernetes).
 
@@ -23,7 +23,7 @@ If OPA exits, the service exits with status 1, so that the container is restarte
 
 ```sh
 version=<version>
-cp config/reference-policy.json policy-data.json   # from the checkout of that version; edit your groups
+cp service/reference-policy.json policy-data.json   # from the checkout of that version; edit your groups
 docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true \
   -p 127.0.0.1:8080:8080 \
   -v "$PWD/policy-data.json:/etc/tes-authz/data.json:ro" \
@@ -31,7 +31,7 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true
 curl -s http://127.0.0.1:8080/.well-known/authzen-configuration
 ```
 
-The policy data follows the [reference policy](operators.md#reference-policy) of the same version: start from `config/reference-policy.json` of that release, not of another one.
+The policy data follows the [reference policy](operators.md#reference-policy) of the same version: start from `service/reference-policy.json` of that release, not of another one.
 
 ## Settings
 

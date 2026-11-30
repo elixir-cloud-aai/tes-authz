@@ -20,7 +20,7 @@ dev = [
   # Project rules of `.ast-grep/` (`sgconfig.yml`), run by the `ast-grep`
   # and `ast-grep-test` hooks
   "ast-grep-cli>=0.51",
-  # Reads `compose.yaml` and the Kubernetes manifest in the tests
+  # Reads `docker-compose.yaml` and the Kubernetes manifest in the tests
   "pyyaml>=6.0",
 ]
 # Documentation (`mkdocs.yml`), built by Read the Docs (`.readthedocs.yaml`)
@@ -37,7 +37,9 @@ docs = [
 package = false
 
 [tool.pytest.ini_options]
-pythonpath = [".", "shims", "oidc"]
+# The decision service, the OpenFGA shim and the mock OIDC issuer run as
+# scripts (in containers) and import their neighbours as top-level modules
+pythonpath = [".", "service", "harness/openfga", "harness/oidc"]
 testpaths = ["tests"]
 markers = [
   "services: needs the compose services (make up)",
@@ -58,7 +60,7 @@ ignore = ["D203", "D213", "S101", "D105", "D107", "S310"]
 "tests/**" = ["S"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["common", "opa_front", "openfga_shim", "harness", "tes", "stub", "minijose", "issuer"]
+known-first-party = ["common", "opa_front", "openfga_shim", "harness", "minijose", "issuer"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
@@ -66,11 +68,15 @@ convention = "google"
 [tool.mypy]
 python_version = "3.12"
 # Checked by `mypy` without arguments (`make lint`, `scripts/test.sh`, pre-commit)
-files = ["shims", "stub", "oidc", "harness", "tes", "engines/openfga", "scripts"]
+files = ["service", "harness", "scripts"]
 strict = true
-mypy_path = ["shims", "oidc", "."]
+mypy_path = ["service", "harness/openfga", "harness/oidc", "."]
 explicit_package_bases = true
-exclude = ["^\\.venv/", "^\\.cache/"]
+# `harness/oidc/` is both the package `harness.oidc` and, for the mock
+# issuer's top-level imports, a `mypy_path` entry: its `__init__.py` would be
+# found twice, so it is left out here and checked as `harness.oidc` through
+# the imports of the adapters
+exclude = ["^\\.venv/", "^\\.cache/", "^harness/oidc/__init__\\.py$"]
 
 [[tool.mypy.overrides]]
 module = ["tests.*"]
