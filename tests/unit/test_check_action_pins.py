@@ -1,5 +1,6 @@
 """Tests of `scripts/check_action_pins.py` (pins of the organisation's shared actions)."""
 
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -104,3 +105,59 @@ def test_this_repository_pins_only_releases() -> None:
     found = pins.find_pins(ROOT)
     assert found
     assert all(pins.SHA.fullmatch(p.ref) and p.version for p in found)
+
+
+def test_release_comment_is_exactly_a_version(tmp_path: Path) -> None:
+    """A comment such as `# v1.3.0-rc1` names no release, so the pin is reported."""
+    root = _workflow(tmp_path, f"      - uses: elixir-cloud-aai/.github/actions/gate@{SHA} # v1.3.0-rc1\n")
+    findings = pins.check(pins.find_pins(root), TAGS)
+    assert len(findings) == 1
+    assert "no release comment" in findings[0]
+
+
+def test_remote_tags_reads_ls_remote(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`remote_tags` runs `git ls-remote --tags` on the shared repository and parses it."""
+    calls: list[list[str]] = []
+
+    def run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0, stdout=f"{SHA}\trefs/tags/v1.3.0\n", stderr="")
+
+    monkeypatch.setattr(pins.subprocess, "run", run)
+    assert pins.remote_tags() == {"v1.3.0": SHA}
+    assert calls == [["git", "ls-remote", "--tags", pins.SHARED_URL]]
+
+
+def test_main_reports_unreadable_tags(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A failing `git ls-remote` is an error annotation, not a traceback."""
+    root = _workflow(tmp_path, f"      - uses: elixir-cloud-aai/.github/actions/gate@{SHA} # v1.3.0\n")
+
+    def fail() -> dict[str, str]:
+        raise subprocess.CalledProcessError(128, ["git", "ls-remote"])
+
+    assert pins.main([str(root)], fail) == 1
+    assert capsys.readouterr().err.startswith("::error::cannot read the tags")
+
+
+def test_main_defaults_to_the_arguments_and_current_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without arguments, `main` reads `sys.argv` and checks the current directory."""
+    root = _workflow(tmp_path, f"      - uses: elixir-cloud-aai/.github/actions/gate@{SHA} # v1.3.0\n")
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(pins.sys, "argv", ["check_action_pins.py"])
+    assert pins.main(tags=lambda: TAGS) == 0
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "- uses: Elixir-Cloud-AAI/.github/actions/gate@dev",
+        "- {name: a, uses: elixir-cloud-aai/.github/actions/gate@dev}",
+        "- uses: elixir-cloud-aai/.github@dev",
+    ],
+)
+def test_reports_uses_in_other_forms(tmp_path: Path, line: str) -> None:
+    """Other spellings of the owner, flow style and the bare repository are checked too."""
+    root = _workflow(tmp_path, f"      {line}\n")
+    findings = pins.check(pins.find_pins(root), TAGS)
+    assert len(findings) == 1
+    assert "not pinned to a commit SHA" in findings[0]

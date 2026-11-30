@@ -26,12 +26,19 @@ from pathlib import Path
 SHARED = "elixir-cloud-aai/.github"
 SHARED_URL = f"https://github.com/{SHARED}"
 SHA = re.compile(r"[0-9a-f]{40}")
-# A `uses:` of the shared repository (step or job), with its ref and comment
+"""A full commit SHA, as pins have."""
+# A `uses:` of the shared repository (step or job), with its ref and comment;
+# the owner in any case, as GitHub accepts it
 USES = re.compile(
-    r"^\s*(?:-\s+)?uses:\s*['\"]?" + re.escape(SHARED) + r"/[^@\s'\"#]+"
-    r"(?:@(?P<ref>[^\s'\"#]+))?['\"]?\s*(?:#\s*(?P<comment>.*))?$"
+    r"^\s*(?:-\s+)?uses:\s*['\"]?" + re.escape(SHARED) + r"(?:/[^@\s'\"#]+)?"
+    r"(?:@(?P<ref>[^\s'\"#]+))?['\"]?\s*(?:#\s*(?P<comment>.*))?$",
+    re.IGNORECASE,
 )
+# Any other mention of the shared repository after `uses:` (e.g. in flow
+# style), which is reported as not pinned rather than left unchecked
+MENTION = re.compile(r"uses:\s*['\"]?" + re.escape(SHARED) + r"(?![\w.-])", re.IGNORECASE)
 VERSION = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+")
+"""A release tag of the shared repository, the first word of a pin's comment."""
 
 
 @dataclass(frozen=True)
@@ -65,15 +72,14 @@ def find_pins(root: Path) -> list[Pin]:
         for number, line in enumerate(path.read_text().splitlines(), start=1):
             match = USES.match(line)
             if match:
-                version = VERSION.match((match["comment"] or "").strip())
-                found.append(
-                    Pin(
-                        path=path.relative_to(root).as_posix(),
-                        line=number,
-                        ref=match["ref"] or "",
-                        version=version.group(0) if version else "",
-                    )
-                )
+                words = (match["comment"] or "").split()
+                version = VERSION.fullmatch(words[0]) if words else None
+                ref, release = match["ref"] or "", version.group(0) if version else ""
+            elif MENTION.search(line) and not line.lstrip().startswith("#"):
+                ref, release = "", ""
+            else:
+                continue
+            found.append(Pin(path=path.relative_to(root).as_posix(), line=number, ref=ref, version=release))
     return found
 
 
@@ -149,7 +155,8 @@ def main(argv: Sequence[str] | None = None, tags: Callable[[], dict[str, str]] =
     Args:
         argv: The arguments (the repository root, default: the current
             directory); those of the process if `None`.
-        tags: Reads the tags of the shared repository.
+        tags: Reads the tags of the shared repository (`remote_tags`;
+            tests pass a stand-in).
 
     Returns:
         0 if every pin is a release commit, 1 otherwise.
@@ -160,7 +167,12 @@ def main(argv: Sequence[str] | None = None, tags: Callable[[], dict[str, str]] =
     if not found:
         print(f"::error::no pins of {SHARED} in {root / '.github' / 'workflows'}", file=sys.stderr)
         return 1
-    findings = check(found, tags())
+    try:
+        known = tags()
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"::error::cannot read the tags of {SHARED}: {error}", file=sys.stderr)
+        return 1
+    findings = check(found, known)
     for finding in findings:
         print(finding, file=sys.stderr)
     return 1 if findings else 0

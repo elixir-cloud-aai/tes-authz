@@ -6,7 +6,7 @@ Releases tag the image with the version (e.g. `0.1.0`, no `v`), sign it and atte
 
 ## Development images
 
-Each push to `dev` that passes CI publishes an image of that commit, tagged `dev` (moving: always the newest commit of `dev`) and `sha-<commit>` (the full commit SHA), for testing the current head before a release, e.g. a TES chart with the decision service as a sidecar. Like release images, they are scanned before they are tagged, signed and attested (see [Verify an image](#verify-an-image)). They are unreleased: their policy and contract may change with the next commit, so don't run them in production, and pin a digest rather than the `dev` tag.
+Each push to `dev` whose tests and image scan pass publishes an image of that commit (the release readiness checks don't gate it), tagged `dev` (moving: the newest published commit of `dev`) and `sha-<commit>` (the full commit SHA), for testing the current head before a release, e.g. a TES chart with the decision service as a sidecar. Like release images, they are scanned before they are tagged, signed and attested (see [Verify an image](#verify-an-image)). They are unreleased: their policy and contract may change with the next commit, so don't run them in production, and pin a digest rather than the `dev` tag. A commit that is no longer the head of `dev` when its CI run finishes is not published, so not every commit has a `sha-<commit>` image.
 
 ## What runs
 
@@ -109,12 +109,13 @@ gh attestation verify "oci://$image" --repo elixir-cloud-aai/tes-authz
 
 Pin the digest that these commands verified in your deployment.
 
-A [development image](#development-images) is signed by CI instead, on a push to `dev`:
+A [development image](#development-images) is signed by CI instead, on a push to `dev`. As `dev` moves, resolve the tag to a digest first, then verify and pin that digest:
 
 ```sh
-image=docker.io/elixircloud/tes-authz:dev   # or :sha-<commit>
-cosign verify "$image" \
+repo=docker.io/elixircloud/tes-authz
+digest=$(docker buildx imagetools inspect "$repo:dev" --format '{{json .Manifest}}' | jq -r .digest)   # or :sha-<commit>
+cosign verify "$repo@$digest" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity 'https://github.com/elixir-cloud-aai/tes-authz/.github/workflows/ci.yml@refs/heads/dev'
-gh attestation verify "oci://$image" --repo elixir-cloud-aai/tes-authz
+gh attestation verify "oci://$repo@$digest" --repo elixir-cloud-aai/tes-authz
 ```

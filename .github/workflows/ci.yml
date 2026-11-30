@@ -260,6 +260,9 @@ jobs:
         with:
           image: ${{ env.TES_AUTHZ_IMAGE }}
           category: image
+          # Pull requests from this repository; on pushes, only where `scan`
+          # doesn't run (forks without `DOCKERHUB_ORG`, the condition of
+          # `push`), as `scan` uploads the findings of the pushed digest
           upload: >-
             ${{ github.event_name == 'pull_request'
             && github.event.pull_request.head.repo.full_name == github.repository
@@ -481,8 +484,9 @@ jobs:
   # attestation, also pushed to the registry), signs it with Sigstore keyless
   # signing (`cosign`, via the workflow's OIDC token) and only then tags
   # exactly that digest `dev` and `sha-<commit>`, so that the published
-  # image is the scanned one, after all tests passed; see "Development
-  # images" in `docs/image.md`
+  # image is the scanned one, after all tests passed (not `readiness`: a
+  # development image is no release). Skips commits that are no longer the
+  # head of `dev`; see "Development images" in `docs/image.md`
   publish:
     name: Publish image
     runs-on: ubuntu-latest
