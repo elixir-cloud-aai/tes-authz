@@ -9,6 +9,9 @@ ROOT = Path(__file__).resolve().parents[2]
 GITHUB_CONTRIBUTING_DIRS = (".", "docs", ".github")
 """Directories where GitHub picks up a contributing guide."""
 
+CHECK_RELEASE = "elixir-cloud-aai/.github/actions/check-release@"
+"""The shared action that checks the release tag and commit."""
+
 
 def test_check_release_keeps_its_default_branch() -> None:
     """The release workflow accepts only commits on `main` (check-release's default).
@@ -22,7 +25,7 @@ def test_check_release_keeps_its_default_branch() -> None:
         step
         for job in workflow["jobs"].values()
         for step in job.get("steps", [])
-        if "/actions/check-release@" in step.get("uses", "")
+        if step.get("uses", "").startswith(CHECK_RELEASE)
     ]
     assert steps, "release.yml runs the shared check-release action"
     for step in steps:
