@@ -32,28 +32,57 @@ guide][contributing] and mind our [code of conduct][code-of-conduct].
 
 ## Releases
 
-A release publishes the [container image](image.md) (OPA, the front and the
+A release publishes the [container image](../image.md) (OPA, the front and the
 policy of the tagged commit) and creates the GitHub release; the
 specification and the rest of the tooling are versioned with it. Releases
-come from `dev` (`.github/workflows/release.yml`), as pre-releases until
-1.0.0:
+are pre-releases until 1.0.0.
+
+Features and fixes are merged into `dev`, the default branch. Branch `main`
+only ever moves forward to commits of `dev` that are released, and the
+release workflow (`.github/workflows/release.yml`) fails unless the tagged
+commit is on `main`. Until the first release, the repository has no `main`:
+the first `git push origin <sha>:main` below creates it, and every later one
+fast-forwards it.
 
 1. A release-prep pull request sets the version in `pyproject.toml` and the
-   version and `date-released` in `CITATION.cff`, and adds the curated
-   notes `docs/releases/<version>.md` (in the organisation's format; add
-   them to the `nav` of `mkdocs.yml`, or the strict docs build fails).
-2. Once it is merged and CI passed for the push to `dev`, a maintainer tags
-   the merge commit with a signed, annotated tag `v<version>` and pushes
-   it.
-3. The workflow checks the tag, the commit, the versions and the notes,
-   then builds the image and pushes it by digest, scans it (Trivy; fixable
+   version and `date-released` in `CITATION.cff` (which Zenodo archives with
+   each release), and adds the curated notes `docs/releases/<version>.md`
+   (in the organisation's format; add them to the `nav` of `mkdocs.yml`, or
+   the strict docs build fails). Each version, also each pre-release, needs
+   its own such change.
+2. Once it is merged and CI passed for the push of its merge commit `<sha>`
+   to `dev`, a maintainer releases version `X.Y.Z` from it in a new
+   worktree (so that the checkout, which may have changes of its own, stays
+   as it is), stopping at the first error and removing the worktree in any
+   case:
+
+    ```sh
+    git fetch origin &&
+    git worktree add --detach ../tes-authz-release <sha> &&
+    (
+      cd ../tes-authz-release &&
+      git push origin <sha>:main &&  # fails unless it is a fast-forward
+      git tag -s vX.Y.Z <sha> -m "vX.Y.Z" &&
+      git push origin vX.Y.Z
+    )
+    git worktree remove ../tes-authz-release
+    ```
+
+    If only the push of the tag failed, push it again (`git push origin
+    vX.Y.Z`) instead of repeating the steps: `git tag -s` refuses to replace
+    the existing tag. The tag needs a signature that GitHub verified (a GPG
+    or SSH key registered as a signing key with your GitHub account), or the
+    workflow fails before anything is built.
+
+3. The workflow checks the tag, the commit (on `main`, CI passed for its
+   push to `dev`), the versions and the notes, then builds the image and pushes it by digest, scans it (Trivy; fixable
    critical and high findings fail the release, `.trivyignore.yaml` lists
    the accepted ones), signs it, attests it and tags it `<version>`, and
    creates the GitHub release. Pushing and tagging the image need approval
    in the `release` environment.
 
 The image build installs the Debian updates available at that time (see
-[OS packages](image.md#os-packages)), so a build of an unchanged commit, in
+[OS packages](../image.md#os-packages)), so a build of an unchanged commit, in
 CI or in a release, can fail when the Debian archive changes: if a package
 index can't be fetched (re-run later) or if an update is kept back (the
 build lists it; decide on the package in a pull request, or bump the

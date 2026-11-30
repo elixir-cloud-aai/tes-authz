@@ -1,11 +1,12 @@
 # Release when a version tag (`vX.Y.Z`, or a pre-release such as
 # `vX.Y.Zrc1`) is pushed: check the tag, the commit, the versions in
-# `pyproject.toml` and `CITATION.cff`, that CI passed for a push of the
-# commit to `dev` (shared action `elixir-cloud-aai/.github/actions/
-# check-release`) and the curated release notes (`docs/releases/
-# <version>.md`) (`prepare`); build the decision service image
-# (`Dockerfile`: OPA, the AuthZEN front and the policy of the tagged commit;
-# with SBOM and provenance attestations) and push it by digest, untagged
+# `pyproject.toml` and `CITATION.cff`, that the commit is on `main` and
+# CI passed for a push of it to `dev` (shared action
+# `elixir-cloud-aai/.github/actions/check-release`) and the curated release
+# notes (`docs/releases/<version>.md`) (`prepare`); build the decision
+# service image (`Dockerfile`: OPA, the AuthZEN front and the policy of the
+# tagged commit; with SBOM and provenance attestations) and push it by
+# digest, untagged
 # (`push`); scan exactly that digest for vulnerabilities in a job of its
 # own, without the release credentials and signing identity (`scan`); and
 # only then attest its build provenance, sign it (Sigstore keyless signing)
@@ -21,7 +22,8 @@
 # `prepare` fails if a published release of the tag exists already. The
 # image holds no policy data and no settings: they are passed when it
 # starts (`docs/image.md`). Nothing is tagged `latest`. Release commits are
-# on `dev`, the default branch. See "Releases" in `docs/contributing.md`.
+# commits of `dev` (the default branch) that a maintainer fast-forwarded
+# `main` to before tagging. See "Releases" in `docs/contributing/index.md`.
 # Adapted from the release workflow of nvflare-wes-testbed.
 name: Release
 
@@ -69,15 +71,14 @@ jobs:
           version="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
       # The tag (annotated, signature verified by GitHub, pointing to the
-      # commit of the run), the commit (on `dev`, CI passed for a push of
-      # it), `CITATION.cff` and the package version. Guards against
+      # commit of the run), the commit (on `main`, CI passed for a push of
+      # it to `dev`), `CITATION.cff` and the package version. Guards against
       # accidental releases; the `release` environment's protection rules
       # (required reviewer) are what actually control publishing
       - name: Check release tag and commit
         id: release
         uses: elixir-cloud-aai/.github/actions/check-release@dcd7fa1486ed33b3d7f680d00510de71bfbfb82e # v1.3.0
         with:
-          branch: dev
           version: ${{ steps.package.outputs.version }}
       # The GitHub release (`publish`) starts with the curated notes of the
       # tagged commit, so they must exist and be in the organization's
