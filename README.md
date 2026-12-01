@@ -13,6 +13,7 @@
 [![Build_status][badge-build-status]][badge-url-build-status]
 [![Docs][badge-docs]][badge-url-docs]
 [![Coverage][badge-coverage]][badge-url-coverage]
+[![DOI][badge-doi]][badge-url-doi]
 
 <!-- --8<-- [start:synopsis] -->
 **`tes-authzen/1`** is a specification for authorizing requests to GA4GH Task
@@ -75,7 +76,10 @@ engines' own APIs are published unauthenticated.
 ## Citation
 
 <!-- --8<-- [start:citation] -->
-If you use TES AuthZ, please cite it with the metadata in
+If you use TES AuthZ, please cite it with its DOI
+[10.5281/zenodo.24725457](https://doi.org/10.5281/zenodo.24725457), which
+always resolves to the latest version on [Zenodo](https://zenodo.org/); the
+Zenodo record lists the DOI of each version, too. The citation metadata is in
 [`CITATION.cff`](https://github.com/elixir-cloud-aai/tes-authz/blob/dev/CITATION.cff):
 on GitHub, "Cite this repository" in the sidebar of the repository formats it
 as APA or BibTeX.
@@ -89,10 +93,12 @@ mind our [code of conduct][code-of-conduct].
 
 [badge-build-status]: <https://github.com/elixir-cloud-aai/tes-authz/actions/workflows/ci.yml/badge.svg?branch=dev>
 [badge-coverage]: <https://codecov.io/gh/elixir-cloud-aai/tes-authz/branch/dev/graph/badge.svg?branch=dev>
+[badge-doi]: <https://zenodo.org/badge/DOI/10.5281/zenodo.24725457.svg>
 [badge-docs]: <https://img.shields.io/readthedocs/tes-authz>
 [badge-license]: <https://img.shields.io/badge/license-Apache%202.0-blue.svg>
 [badge-url-coverage]: <https://codecov.io/gh/elixir-cloud-aai/tes-authz?branch=dev>
 [badge-url-build-status]: <https://github.com/elixir-cloud-aai/tes-authz/actions/workflows/ci.yml?query=branch%3Adev>
+[badge-url-doi]: <https://doi.org/10.5281/zenodo.24725457>
 [badge-url-docs]: <https://tes-authz.readthedocs.io/en/latest/>
 [badge-url-license]: <https://www.apache.org/licenses/LICENSE-2.0>
 [code-of-conduct]: <https://github.com/elixir-cloud-aai/.github/blob/main/CODE_OF_CONDUCT.md>
