@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import socket
+import threading
+from collections.abc import Iterator
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -400,3 +404,167 @@ def test_validate_rejects_create_without_the_caller_as_owner_in_profile_3(owner:
 def test_validate_accepts_create_without_owner_before_profile_3(profile: str) -> None:
     """Profiles /1 and /2 have no owner on CreateTask."""
     common.validate_request(_create(profile))
+
+
+VALID_REQUEST = {
+    "subject": {"type": "user", "id": "u"},
+    "action": {"name": "GetTask"},
+    "resource": {"type": "tes_task", "id": "t1", "properties": {"owner": "u"}},
+    "context": {"tes": {"profile": "tes-authzen/1", "service_id": "org.example.tes"}},
+}
+"""A request that passes contract validation; the handler tests need only its shape."""
+
+
+@pytest.fixture
+def shim() -> Iterator[tuple[str, int, list[dict[str, str]]]]:
+    """Serve ``common.make_handler`` on a loopback port.
+
+    Yields:
+        The host, the port and the headers the decision function received.
+    """
+    forwarded: list[dict[str, str]] = []
+
+    def decide(request: dict[str, Any], headers: dict[str, str]) -> bool:
+        forwarded.append(headers)
+        return True
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), common.make_handler(decide, {}))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield "127.0.0.1", server.server_address[1], forwarded
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+def _post_raw(host: str, port: int, request_id_line: bytes) -> tuple[bytes, list[bytes]]:
+    """Send an evaluation request with a raw ``X-Request-ID`` header line.
+
+    A raw socket is needed because ``http.client`` refuses folded or
+    line-broken header values on the client side.
+
+    Args:
+        host: The shim's host.
+        port: The shim's port.
+        request_id_line: The raw header line(s), without the final CRLF;
+            empty for no ``X-Request-ID`` header.
+
+    Returns:
+        The status line and the raw response header lines.
+    """
+    body = json.dumps(VALID_REQUEST).encode()
+    head = b"POST /access/v1/evaluation HTTP/1.1\r\nHost: shim\r\nContent-Type: application/json\r\n"
+    head += f"Content-Length: {len(body)}\r\nConnection: close\r\n".encode()
+    if request_id_line:
+        head += request_id_line + b"\r\n"
+    with socket.create_connection((host, port), timeout=5) as sock:
+        sock.sendall(head + b"\r\n" + body)
+        response = b""
+        while chunk := sock.recv(65536):
+            response += chunk
+    header_block = response.split(b"\r\n\r\n", 1)[0]
+    status, *lines = header_block.split(b"\r\n")
+    return status, lines
+
+
+def _request_ids(lines: list[bytes]) -> list[bytes]:
+    """Return the values of the ``X-Request-ID`` response headers.
+
+    Args:
+        lines: Raw response header lines.
+
+    Returns:
+        The header values, in order.
+    """
+    return [line.split(b":", 1)[1].strip() for line in lines if line.lower().startswith(b"x-request-id:")]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "abc-123",
+        "tes-authz.findings_2",
+        "A" * common.REQUEST_ID_MAX_LENGTH,
+        "123e4567-e89b-12d3-a456-426614174000",
+    ],
+)
+def test_valid_request_id_accepts_short_tokens(value: str) -> None:
+    """A short token of letters, digits, dot, underscore and hyphen is kept."""
+    assert common.valid_request_id(value) == value
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        "",
+        "abc\r\nSet-Cookie: x=1",
+        "abc\n",
+        "abc\r",
+        "first\r\n second",
+        "with space",
+        "colon:value",
+        "A" * (common.REQUEST_ID_MAX_LENGTH + 1),
+        "ünïcode",
+        "١٢٣",
+    ],
+)
+def test_valid_request_id_replaces_other_values(value: str | None) -> None:
+    """Anything else (absent, empty, line breaks, other characters, too long) gets a fresh ID."""
+    generated = common.valid_request_id(value)
+    assert generated != value
+    assert common.REQUEST_ID_PATTERN.fullmatch(generated)
+
+
+@pytest.mark.parametrize("value", [" abc", "abc ", "\tabc\t"])
+def test_valid_request_id_strips_surrounding_whitespace(value: str) -> None:
+    """Spaces and tabs around a valid ID are not part of it (RFC 9110, section 5.5)."""
+    assert common.valid_request_id(value) == "abc"
+
+
+def test_valid_request_id_is_fresh_each_time() -> None:
+    """Generated IDs differ between requests."""
+    assert common.valid_request_id(None) != common.valid_request_id(None)
+
+
+def test_shim_echoes_a_valid_request_id(shim: tuple[str, int, list[dict[str, str]]]) -> None:
+    """A valid client ID is echoed and forwarded to the engine unchanged."""
+    host, port, forwarded = shim
+    status, lines = _post_raw(host, port, b"X-Request-ID: client-id-1")
+    assert b" 200 " in status
+    assert _request_ids(lines) == [b"client-id-1"]
+    assert forwarded == [{"X-Request-ID": "client-id-1"}]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        pytest.param(b"X-Request-ID: first\r\n Set-Cookie: injected=1", id="folded"),
+        pytest.param(b"X-Request-ID: first\r\n\tSet-Cookie: injected=1", id="folded-tab"),
+        pytest.param(b"X-Request-ID: " + b"A" * (common.REQUEST_ID_MAX_LENGTH + 1), id="over-long"),
+        pytest.param(b"X-Request-ID: has space", id="space"),
+        pytest.param(b"", id="absent"),
+    ],
+)
+def test_shim_replaces_an_invalid_request_id(shim: tuple[str, int, list[dict[str, str]]], line: bytes) -> None:
+    """A folded, over-long, malformed or absent ID is replaced by one fresh, valid ID."""
+    host, port, forwarded = shim
+    status, lines = _post_raw(host, port, line)
+    assert b" 200 " in status
+    assert not any(raw.lower().startswith(b"set-cookie") for raw in lines)
+    assert not any(raw[:1] in (b" ", b"\t") for raw in lines), "no folded response header"
+    ids = _request_ids(lines)
+    assert len(ids) == 1
+    assert common.REQUEST_ID_PATTERN.fullmatch(ids[0].decode())
+    assert b"first" not in ids[0] and b"has" not in ids[0]
+    assert forwarded == [{"X-Request-ID": ids[0].decode()}]
+
+
+def test_shim_replacement_ids_are_fresh_per_request(shim: tuple[str, int, list[dict[str, str]]]) -> None:
+    """Each request with an invalid or missing ID gets its own replacement ID."""
+    host, port, forwarded = shim
+    ids = [_request_ids(_post_raw(host, port, line)[1])[0] for line in (b"X-Request-ID: has space", b"", b"")]
+    assert len(set(ids)) == len(ids)
+    assert [f["X-Request-ID"] for f in forwarded] == [i.decode() for i in ids]
