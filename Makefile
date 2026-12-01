@@ -34,10 +34,11 @@ image:
 unit:
 	uv run pytest -p no:cacheprovider -m "not services"
 
-## Unit tests under coverage, then the report (fails below fail_under in pyproject.toml).
+## Unit tests under coverage, then the report and coverage.xml (fail below fail_under in pyproject.toml).
 coverage:
 	uv run coverage run -m pytest -p no:cacheprovider -m "not services"
 	uv run coverage report
+	uv run coverage xml
 
 ## Regenerate the golden files after changing scripts/gen_golden.py.
 golden:

@@ -1248,7 +1248,7 @@ docs = [
 [package.metadata.requires-dev]
 dev = [
     { name = "ast-grep-cli", specifier = ">=0.51" },
-    { name = "coverage", extras = ["toml"], specifier = ">=7.6" },
+    { name = "coverage", specifier = ">=7.6" },
     { name = "mypy", specifier = ">=1.13" },
     { name = "pre-commit", specifier = ">=4.6" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10" },

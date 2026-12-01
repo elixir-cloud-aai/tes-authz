@@ -131,13 +131,12 @@ jobs:
           version-file: uv.lock
       - name: Install dependencies
         run: uv sync --locked --python "$(which python)"
-      # `make unit` under coverage; fails below `fail_under` (`pyproject.toml`)
+      # `make unit` under coverage, writes `coverage.xml`; fails below
+      # `fail_under` (`pyproject.toml`)
       - name: Run unit tests with coverage
-        run: |
-          make coverage
-          uv run coverage xml
-      # Upload errors fail the workflow only on pushes upstream, because pull
-      # requests from forks and Dependabot, and forks, get no Codecov token
+        run: make coverage
+      # Upload errors fail the workflow only on pushes to this repository:
+      # forks, and pull requests from forks or Dependabot, get no Codecov token
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:

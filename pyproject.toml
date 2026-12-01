@@ -22,7 +22,7 @@ dev = [
   "ast-grep-cli>=0.51",
   # Reads `docker-compose.yaml` and the Kubernetes manifest in the tests
   "pyyaml>=6.0",
-  "coverage[toml]>=7.6",
+  "coverage>=7.6",
 ]
 # Documentation (`mkdocs.yml`), built by Read the Docs (`.readthedocs.yaml`)
 # and in CI. The packages that add warnings, which fail the strict build,
@@ -54,8 +54,11 @@ source = ["service", "harness", "scripts"]
 branch = true
 
 [tool.coverage.report]
+# Also report files that no test imports in directories without
+# `__init__.py` (e.g. `harness/openfga/`), at 0%
+include_namespace_packages = true
 exclude_also = ['if __name__ == "__main__":']
-# `make coverage` and `coverage xml` (CI) fail below this; Codecov's targets
+# `make coverage` (also in CI) fails below this; Codecov's targets
 # are the same (`codecov.yml`). The coverage of the unit tests when it was
 # introduced, rounded down: raise it with tests, up to 100
 fail_under = 57

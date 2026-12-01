@@ -56,7 +56,8 @@ def test_ci_uploads_unit_test_coverage_fork_safe() -> None:
     """CI's `test` job measures coverage and uploads it to Codecov, failing only upstream.
 
     Forks and Dependabot get no Codecov token, so an upload error may fail
-    the run only on pushes in the organisation's repository.
+    the run only on pushes in the organisation's repository. A guard against
+    dropping the upload or its fork-safety condition, not a test of Codecov.
     """
     workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
     steps = workflow["jobs"]["test"]["steps"]
@@ -68,9 +69,7 @@ def test_ci_uploads_unit_test_coverage_fork_safe() -> None:
     fail = upload["fail_ci_if_error"]
     assert "github.event_name == 'push'" in fail
     assert "github.repository_owner == 'elixir-cloud-aai'" in fail
-    runs = " ".join(step.get("run", "") for step in steps)
-    assert "make coverage" in runs
-    assert "coverage xml" in runs
+    assert any("make coverage" in step.get("run", "") for step in steps)
 
 
 def test_codecov_targets_follow_fail_under() -> None:

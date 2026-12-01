@@ -20,7 +20,7 @@ guide][contributing] and mind our [code of conduct][code-of-conduct].
   uv run pre-commit run --all-files     # all hooks on all files (incl. the project rules below)
   uv run pre-commit run --all-files --hook-stage manual gitleaks-all  # secrets in the whole checkout
   make unit                             # tests without containers
-  make coverage                         # the same under coverage, with the report (fails below fail_under in pyproject.toml)
+  make coverage                         # the same under coverage, with the report and coverage.xml (fails below fail_under in pyproject.toml)
   make test                             # everything, with the services (needs Docker; pulls the images of docker-compose.yaml)
   make kubernetes                       # deployment/ on the current kubectl context (needs a disposable cluster, e.g. kind)
   make image                            # build the image of Dockerfile and test a container of it (needs Docker)
