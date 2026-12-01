@@ -2,9 +2,12 @@
 # request title, lint (ruff, mypy and the pre-commit hooks), the unit tests,
 # the documentation (`mkdocs build --strict`), all suites against the Docker
 # Compose services (`make test`), the Kubernetes manifest on kind (`make
-# kubernetes`), and the image of `Dockerfile` (`make image`, then a scan).
-# The gate `passed` ("CI passed") is the only required check.
-# No `paths:` filters, so that the gate always reports; skip jobs with `if:` instead (and allow the
+# kubernetes`), the image of `Dockerfile` (`make image`, then a scan), and
+# the release readiness while a release is in preparation. On pushes, push
+# the image by digest (with SBOM and provenance attestations), scan exactly
+# that digest, then attest, sign (Sigstore) and tag it `dev`. The gate
+# `passed` ("CI passed") is the only required check. No `paths:` filters, so
+# that the gate always reports; skip jobs with `if:` instead (and allow the
 # skip in the gate). Runs also when a pull request is edited, so that the
 # title check follows the title; all jobs run then, as a run that skipped the
 # tests would report "CI passed" for the commit
@@ -19,6 +22,13 @@ on:
 
 permissions:
   contents: read
+
+# Fully qualified (`docker.io/`), as the attestation needs it. The Docker Hub
+# organization is the repository variable `DOCKERHUB_ORG` (by default
+# `elixircloud`), as in `release.yml`. Forks publish `dev` images only if
+# they set it
+env:
+  IMAGE_NAME: docker.io/${{ vars.DOCKERHUB_ORG || 'elixircloud' }}/tes-authz
 
 # Only a new head commit of a pull request cancels its runs in progress
 # (action `synchronize`, first attempt); runs for other actions and reruns
@@ -214,8 +224,10 @@ jobs:
   # `elixir-cloud-aai/.github/actions/scan-image`; fails on fixable critical
   # and high findings, and on pip). The fixable findings go to code
   # scanning of this repository, except for pull requests from forks, whose
-  # token can't write them. Nothing is pushed: images are published by
-  # `release.yml` only
+  # token can't write them. On pushes that publish a `dev` image, `scan`
+  # uploads the findings of the pushed digest instead. Nothing is pushed
+  # here: `push` and `publish` publish the `dev` image, `release.yml` the
+  # releases
   image:
     name: Image
     runs-on: ubuntu-latest
@@ -248,7 +260,15 @@ jobs:
         with:
           image: ${{ env.TES_AUTHZ_IMAGE }}
           category: image
-          upload: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
+          # Pull requests from this repository; on pushes, only where `scan`
+          # doesn't run (forks without `DOCKERHUB_ORG`, the condition of
+          # `push`), as `scan` uploads the findings of the pushed digest
+          upload: >-
+            ${{ github.event_name == 'pull_request'
+            && github.event.pull_request.head.repo.full_name == github.repository
+            || github.event_name == 'push'
+            && github.repository_owner != 'elixir-cloud-aai'
+            && vars.DOCKERHUB_ORG == '' }}
           fail-on-pip: "true"
 
   # The documentation, as Read the Docs builds it (`.readthedocs.yaml`)
@@ -280,21 +300,345 @@ jobs:
       - name: Build documentation
         run: mkdocs build --strict
 
+  # The release workflow's checks of the shared action pins and the curated
+  # notes, before the immutable tag exists: for the version in `CITATION.cff`
+  # (set by the release preparation, see "Releases" in
+  # `docs/contributing/index.md`) while it has no tag, or its tag is on this
+  # commit. The notes are checked with the checker of the shared action
+  # `publish-release` at the commit that `release.yml` pins (`publish.py
+  # check`, which `prepare` runs with `check-only`), plus a check for TODO.
+  # On pull requests and in forks (which often lack the upstream tags),
+  # findings are warnings, so that they don't fail the gate; on pushes, they
+  # fail the run, which the release workflow requires to pass for the
+  # release commit
+  readiness:
+    name: Release readiness
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The scripts use the standard library only
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Find release in preparation
+        id: release
+        env:
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
+          UPSTREAM: ${{ github.repository_owner == 'elixir-cloud-aai' }}
+        run: |
+          version="$(sed -En "s/^version:[[:space:]]*[\"']?([0-9A-Za-z.+-]+)[\"']?[[:space:]]*(#.*)?$/\1/p" CITATION.cff)"
+          if [[ -z "${version}" ]]; then
+              echo "No version in CITATION.cff: no release in preparation"
+              exit 0
+          fi
+          level=error
+          if [[ "${EVENT}" == "pull_request" || "${UPSTREAM}" != "true" ]]; then
+              level=warning
+          fi
+          # The commit of the tag, if any (of an annotated tag, its peeled
+          # `^{}` line): later commits are skipped, but not the tagged commit
+          # itself (e.g., if it was tagged before this job ran). If the
+          # lookup fails, the release counts as in preparation (warnings) or
+          # the job fails (errors)
+          if ! refs="$(git ls-remote --tags origin "refs/tags/v${version}" "refs/tags/v${version}^{}")"; then
+              echo "::${level}::Could not look up the tag v${version}"
+              [[ "${level}" == "warning" ]] || exit 1
+              refs=""
+          fi
+          tagged="$(awk '{ if (substr($2, length($2) - 2) == "^{}") peeled = $1; else tag = $1 } END { print (peeled != "" ? peeled : tag) }' <<< "${refs}")"
+          if [[ -n "${tagged}" && "${tagged}" != "${SHA}" ]]; then
+              echo "v${version} is tagged: no release in preparation"
+              exit 0
+          fi
+          # The commit of `publish-release` that the release workflow pins;
+          # without one, the notes' format can't be checked (warning or error)
+          # (keys and values also quoted, as `scripts/check_action_pins.py` reads them)
+          checker="$(sed -En "s#^[[:space:]]*(-[[:space:]]+)?[\"']?uses[\"']?:[[:space:]]*[\"']?elixir-cloud-aai/\\.github/actions/publish-release@([0-9a-f]{40}).*#\\2#p" .github/workflows/release.yml | sort -u)"
+          if [[ ! "${checker}" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::${level}::release.yml must pin publish-release to one commit SHA, found: ${checker:-none}"
+              [[ "${level}" == "warning" ]] || exit 1
+              checker=""
+          fi
+          {
+            echo "version=${version}"
+            echo "level=${level}"
+            echo "checker=${checker}"
+          } >> "${GITHUB_OUTPUT}"
+      # A failure is reported by the next step, at the job's level, along
+      # with the other findings
+      - name: Check out release notes checker
+        id: checker
+        if: ${{ steps.release.outputs.checker != '' }}
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: elixir-cloud-aai/.github
+          ref: ${{ steps.release.outputs.checker }}
+          path: .shared
+          persist-credentials: false
+      - name: Check pins and release notes
+        if: ${{ steps.release.outputs.version != '' }}
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          LEVEL: ${{ steps.release.outputs.level }}
+          CHECKER: ${{ steps.checker.outcome }}
+        run: |
+          status=0
+          python -I scripts/check_action_pins.py . 2> pins.txt || status=1
+          sed -E "s/^::error( |::)/::${LEVEL}\1/" pins.txt
+          notes="docs/releases/${VERSION}.md"
+          if [[ ! -f "${notes}" ]]; then
+              echo "::${LEVEL}::${notes} is missing: add the curated notes before tagging v${VERSION}"
+              status=1
+          else
+              if grep -n "TODO" "${notes}"; then
+                  echo "::${LEVEL}::${notes} contains TODO: finish the release notes before tagging v${VERSION}"
+                  status=1
+              fi
+              if [[ "${CHECKER}" == "success" ]]; then
+                  python -I .shared/actions/publish-release/publish.py check "${notes}" 2> notes.txt || status=1
+                  sed -E "s/^::error( |::)/::${LEVEL}\1/" notes.txt
+              else
+                  echo "::${LEVEL}::The format of ${notes} was not checked: the checker of publish-release is unavailable"
+                  status=1
+              fi
+          fi
+          if [[ "${LEVEL}" == "error" ]]; then
+              exit "${status}"
+          fi
+
+  # On pushes, builds the image once and pushes it by digest only (untagged,
+  # with SBOM and provenance attestations), for `scan` to scan and `publish`
+  # to sign and tag, as in `release.yml`. Runs alongside the tests, so that
+  # the scan starts early; digests of runs that fail (or fail the scan) are
+  # never signed or tagged, but stay on Docker Hub, untagged. Forks publish
+  # only if they set `DOCKERHUB_ORG` (and the Docker Hub secrets)
+  push:
+    name: Push image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: >-
+      ${{ github.event_name == 'push'
+      && (github.repository_owner == 'elixir-cloud-aai' || vars.DOCKERHUB_ORG != '') }}
+    # Docker Hub secrets; the environment only allows branch `dev`
+    environment: dev-images
+    permissions:
+      contents: read
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # OCI labels with the commit and source; the tags are set by
+      # `publish`, after the scan
+      - name: Generate image labels
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          flavor: latest=false
+          tags: type=raw,value=dev
+      - name: Log in to Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_LOGIN }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Build and push image by digest
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          outputs: type=image,name=${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
+          sbom: true
+          provenance: mode=max
+          labels: ${{ steps.meta.outputs.labels }}
+
+  # Scans exactly the digest pushed by `push` (public, so pulling it needs no
+  # login) with Trivy (shared action `elixir-cloud-aai/.github/actions/
+  # scan-image`; fails on fixable critical and high findings and on pip), in
+  # a job without credentials or signing permissions, as the Trivy action
+  # resolves the Trivy binary from a mutable tag. The fixable findings go to
+  # code scanning. Pull requests are scanned by `image`
+  scan:
+    name: Scan image
+    needs: push
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write # upload the scan results to code scanning
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check image digest
+        id: image
+        env:
+          DIGEST: ${{ needs.push.outputs.digest }}
+        run: |
+          if [[ ! "${DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::Invalid image digest '${DIGEST}'"
+              exit 1
+          fi
+          echo "image=${IMAGE_NAME}@${DIGEST}" >> "${GITHUB_OUTPUT}"
+      - name: Scan image
+        uses: elixir-cloud-aai/.github/actions/scan-image@dcd7fa1486ed33b3d7f680d00510de71bfbfb82e # v1.3.0
+        with:
+          image: ${{ steps.image.outputs.image }}
+          category: image
+          upload: "true"
+          fail-on-pip: "true"
+
+  # Attests the build provenance of the scanned digest (GitHub artifact
+  # attestation, also pushed to the registry), signs it with Sigstore keyless
+  # signing (`cosign`, via the workflow's OIDC token) and only then tags
+  # exactly that digest `sha-<commit>`, so that the published image is the
+  # scanned one, after all tests passed (not `readiness`: a development image
+  # is no release). A re-run keeps an existing `sha-<commit>` (tags of a
+  # commit never change). Then moves `dev` to the image of the commit, but
+  # only while the commit is the head of `dev`; see "Development images" in
+  # `docs/image.md`
+  publish:
+    name: Publish image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [lint, test, integration, kubernetes, image, docs, push, scan]
+    # Docker Hub secrets; the environment only allows branch `dev`
+    environment: dev-images
+    permissions:
+      contents: read
+      id-token: write # Sigstore signing certificates
+      attestations: write # GitHub artifact attestations
+    env:
+      DIGEST: ${{ needs.push.outputs.digest }}
+      SHA: ${{ github.sha }}
+    steps:
+      - name: Check image digest
+        run: |
+          if [[ ! "${DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::Invalid image digest '${DIGEST}'"
+              exit 1
+          fi
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Log in to Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_LOGIN }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      # On a re-run, the commit's image is the one an earlier run published
+      # (it was attested and signed before it was tagged): `dev` gets that
+      # one, and the new digest stays untagged
+      - name: Find published image of commit
+        id: commit
+        run: |
+          tag="${IMAGE_NAME}:sha-${SHA}"
+          # The default shell has no `pipefail`: inspect first, then parse
+          if manifest="$(docker buildx imagetools inspect "${tag}" \
+            --format '{{ json .Manifest }}' 2> inspect.txt)"; then
+              published="$(jq -r .digest <<< "${manifest}")"
+              if [[ ! "${published}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+                  echo "::error::Invalid digest '${published}' of ${tag}"
+                  exit 1
+              fi
+              echo "::notice::${tag} exists (${published}): keeping it"
+              echo "digest=${published}" >> "${GITHUB_OUTPUT}"
+          elif grep -qi "not found" inspect.txt; then
+              echo "new=true" >> "${GITHUB_OUTPUT}"
+              echo "digest=${DIGEST}" >> "${GITHUB_OUTPUT}"
+          else
+              cat inspect.txt
+              echo "::error::Could not look up ${tag}"
+              exit 1
+          fi
+      - name: Attest build provenance
+        if: steps.commit.outputs.new == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_NAME }}
+          subject-digest: ${{ env.DIGEST }}
+          push-to-registry: true
+          # No artifact metadata storage record (needs another permission)
+          create-storage-record: false
+      - name: Install cosign
+        if: steps.commit.outputs.new == 'true'
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      # The signature covers the digest, and so every tag of it
+      - name: Sign image
+        if: steps.commit.outputs.new == 'true'
+        run: cosign sign --yes "${IMAGE_NAME}@${DIGEST}"
+      # `sha-<commit>` and `dev` (never `latest`, nor a version, which are
+      # for releases) point to a scanned and signed digest
+      - name: Tag image of commit
+        if: steps.commit.outputs.new == 'true'
+        run: |
+          tag="${IMAGE_NAME}:sha-${SHA}"
+          docker buildx imagetools create --tag "${tag}" "${IMAGE_NAME}@${DIGEST}"
+          actual="$(docker buildx imagetools inspect "${tag}" \
+            --format '{{ json .Manifest }}' | jq -r .digest)"
+          if [[ "${actual}" != "${DIGEST}" ]]; then
+              echo "::error::${tag} points to ${actual}, expected ${DIGEST}"
+              exit 1
+          fi
+      # Checked right before the tag, so that an older run doesn't move
+      # `dev` back: a newer commit's run reaches this step minutes after its
+      # push (tests, scan), long after this check and tag. If that run
+      # fails, `dev` stays at the newest published commit
+      - name: Tag image dev if commit is branch head
+        env:
+          REPOSITORY: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          PUBLISHED: ${{ steps.commit.outputs.digest }}
+        run: |
+          if ! refs="$(git ls-remote "https://github.com/${REPOSITORY}.git" "${REF}")"; then
+              echo "::error::Could not look up ${REF}"
+              exit 1
+          fi
+          head="$(cut -f1 <<< "${refs}")"
+          if [[ "${head}" != "${SHA}" ]]; then
+              echo "::notice::Not tagging dev: ${REF} has moved on to ${head:-nothing}"
+              exit 0
+          fi
+          tag="${IMAGE_NAME}:dev"
+          docker buildx imagetools create --tag "${tag}" "${IMAGE_NAME}@${PUBLISHED}"
+          actual="$(docker buildx imagetools inspect "${tag}" \
+            --format '{{ json .Manifest }}' | jq -r .digest)"
+          if [[ "${actual}" != "${PUBLISHED}" ]]; then
+              echo "::error::${tag} points to ${actual}, expected ${PUBLISHED}"
+              exit 1
+          fi
+
   # The only required check: passes if every other job passed, or was skipped
-  # where that is intended (`title` on pushes and for Dependabot). Any other
-  # result (failure, cancelled, or an unintended skip) fails it. Add every
-  # new job to `needs`
+  # where that is intended: `title` on pushes and for Dependabot; `push`,
+  # `scan` and `publish` on pull requests and in forks without
+  # `DOCKERHUB_ORG`. Any other result (failure, cancelled, or an unintended
+  # skip) fails it. Add every new job to `needs`
   passed:
     name: CI passed
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: always()
-    needs: [title, lint, test, docs, integration, kubernetes, image]
+    needs: [title, lint, test, docs, integration, kubernetes, image, readiness, push, scan, publish]
     permissions: {}
     steps:
       - name: Check results of all jobs
         uses: elixir-cloud-aai/.github/actions/gate@dcd7fa1486ed33b3d7f680d00510de71bfbfb82e # v1.3.0
         with:
           needs: ${{ toJSON(needs) }}
-          # `title` is skipped on purpose on pushes and for Dependabot
-          allow-skipped: title
+          # `title` is skipped on purpose on pushes and for Dependabot;
+          # `push`, `scan` and `publish` run only for pushes that publish
+          allow-skipped: >-
+            ${{ (github.event_name == 'pull_request'
+            || github.repository_owner != 'elixir-cloud-aai' && vars.DOCKERHUB_ORG == '')
+            && 'title push scan publish' || 'title' }}

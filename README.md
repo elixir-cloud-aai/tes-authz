@@ -39,6 +39,9 @@ policy and its configuration, the container image, the deployment with the
 manifest in [`deployment/`][deployment], adding a TES or an engine, testing,
 the findings and the release notes.
 
+Between releases, each push to `dev` that passes CI publishes a signed
+[development image][dev-images] (`dev`, `sha-<commit>`), for testing only.
+
 ## Quick start
 
 <!-- --8<-- [start:quick-start] -->
@@ -92,5 +95,6 @@ mind our [code of conduct][code-of-conduct].
 [code-of-conduct]: <https://github.com/elixir-cloud-aai/.github/blob/main/CODE_OF_CONDUCT.md>
 [contributing]: <https://github.com/elixir-cloud-aai/.github/blob/main/CONTRIBUTING.md>
 [deployment]: deployment/
+[dev-images]: <https://tes-authz.readthedocs.io/en/latest/image/#development-images>
 [docs]: <https://tes-authz.readthedocs.io/en/latest/>
 [docs-contributing]: <https://tes-authz.readthedocs.io/en/latest/contributing/>
