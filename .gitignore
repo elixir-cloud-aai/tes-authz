@@ -6,6 +6,10 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+# Coverage data and report (`make coverage`, CI)
+.coverage
+.coverage.*
+coverage.xml
 
 # Local secrets and settings; only examples are committed
 .env

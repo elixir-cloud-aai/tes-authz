@@ -12,6 +12,7 @@
 [![License][badge-license]][badge-url-license]
 [![Build_status][badge-build-status]][badge-url-build-status]
 [![Docs][badge-docs]][badge-url-docs]
+[![Coverage][badge-coverage]][badge-url-coverage]
 
 <!-- --8<-- [start:synopsis] -->
 **`tes-authzen/1`** is a specification for authorizing requests to GA4GH Task
@@ -87,8 +88,10 @@ documentation and the organisation's [contributing guide][contributing], and
 mind our [code of conduct][code-of-conduct].
 
 [badge-build-status]: <https://github.com/elixir-cloud-aai/tes-authz/actions/workflows/ci.yml/badge.svg?branch=dev>
+[badge-coverage]: <https://codecov.io/gh/elixir-cloud-aai/tes-authz/branch/dev/graph/badge.svg?branch=dev>
 [badge-docs]: <https://img.shields.io/readthedocs/tes-authz>
 [badge-license]: <https://img.shields.io/badge/license-Apache%202.0-blue.svg>
+[badge-url-coverage]: <https://codecov.io/gh/elixir-cloud-aai/tes-authz?branch=dev>
 [badge-url-build-status]: <https://github.com/elixir-cloud-aai/tes-authz/actions/workflows/ci.yml?query=branch%3Adev>
 [badge-url-docs]: <https://tes-authz.readthedocs.io/en/latest/>
 [badge-url-license]: <https://www.apache.org/licenses/LICENSE-2.0>
