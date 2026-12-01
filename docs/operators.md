@@ -162,6 +162,18 @@ A switched-on `ListTasks` asks once per page. The answer's list scope decides wh
 
 ### Upgrade notes
 
+**Paths moved** ([#51](https://github.com/elixir-cloud-aai/tes-authz/issues/51), breaking for deployments and scripts that use the old paths): deployments from a commit before 0.1.0 used paths that moved. Take the new ones:
+
+| Old path | New path |
+|---|---|
+| `deploy/kubernetes/tes-authz.yaml` | `deployment/tes-authz.yaml` |
+| `config/reference-policy.json` | `service/reference-policy.json` |
+| `engines/opa/policy/`, `engines/opa/system/` | `service/policy/`, `service/system/` |
+| `shims/opa_front.py`, `shims/opa_service.py`, `shims/common.py` | `service/` (same file names) |
+| `engines/openfga/` (model, setup job), `shims/openfga_shim.py` | `harness/openfga/` |
+| `golden/`, `oidc/`, `stub/`, `tes/` | `harness/golden/`, `harness/oidc/`, `harness/stub/`, `harness/tes/` |
+| `compose.yaml` | `docker-compose.yaml` |
+
 **Empty prefixes refused** ([#28](https://github.com/elixir-cloud-aai/tes-authz/issues/28), breaking for data that has them): in OPA, an empty string in `members.prefixes` or `image_prefixes` used to match every entitlement or image. Now OPA denies every request for such data and the image exits with status 2; the OpenFGA setup job, which already refused empty prefixes, now also refuses prefix lists that aren't lists (see [Kubernetes](#kubernetes)). Remove empty prefixes; write `"image_prefixes": []` to allow any image.
 
 **Service clients in the policy data** ([#35](https://github.com/elixir-cloud-aai/tes-authz/pull/35), not breaking):
