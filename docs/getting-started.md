@@ -10,6 +10,7 @@ Needs Docker with Compose, `uv` and `make`. Everything stays inside this folder:
 make test     # lint, types, `opa check`, start services, all suites, stop and remove
 make up       # start only (ports 18080 OpenFGA, 18181 OPA, 18190 OPA front, 18191 OpenFGA shim, 18192 stub, 18193 OIDC)
 make unit     # tests that need no containers
+make coverage # the same under coverage, with the report
 make lint     # ruff (lint and format check) and mypy
 make down     # stop and remove containers and the state volume
 ```
