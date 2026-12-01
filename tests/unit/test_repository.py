@@ -1,5 +1,6 @@
 """Checks of the repository's release and community setup."""
 
+import tomllib
 from pathlib import Path
 
 import yaml
@@ -11,6 +12,9 @@ GITHUB_CONTRIBUTING_DIRS = (".", "docs", ".github")
 
 CHECK_RELEASE = "elixir-cloud-aai/.github/actions/check-release@"
 """The shared action that checks the release tag and commit."""
+
+CODECOV_ACTION = "codecov/codecov-action@"
+"""The action that uploads the coverage report to Codecov."""
 
 
 def test_check_release_keeps_its_default_branch() -> None:
@@ -46,3 +50,33 @@ def test_no_contributing_guide_overrides_the_organisations() -> None:
         if path.is_file() and path.name.lower().split(".")[0] == "contributing"
     ]
     assert not found, f"move {found} out of the way (e.g. docs/contributing/index.md)"
+
+
+def test_ci_uploads_unit_test_coverage_fork_safe() -> None:
+    """CI's `test` job measures coverage and uploads it to Codecov, failing only upstream.
+
+    Forks and Dependabot get no Codecov token, so an upload error may fail
+    the run only on pushes in the organisation's repository.
+    """
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
+    steps = workflow["jobs"]["test"]["steps"]
+    uploads = [step for step in steps if step.get("uses", "").startswith(CODECOV_ACTION)]
+    assert len(uploads) == 1, "the test job uploads the coverage once"
+    upload = uploads[0]["with"]
+    assert upload["files"] == "./coverage.xml"
+    assert upload["token"] == "${{ secrets.CODECOV_TOKEN }}"
+    fail = upload["fail_ci_if_error"]
+    assert "github.event_name == 'push'" in fail
+    assert "github.repository_owner == 'elixir-cloud-aai'" in fail
+    runs = " ".join(step.get("run", "") for step in steps)
+    assert "make coverage" in runs
+    assert "coverage xml" in runs
+
+
+def test_codecov_targets_follow_fail_under() -> None:
+    """Codecov's targets are the minimum coverage that `pyproject.toml` enforces."""
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    fail_under = pyproject["tool"]["coverage"]["report"]["fail_under"]
+    codecov = yaml.safe_load((ROOT / "codecov.yml").read_text())
+    for status in ("project", "patch"):
+        assert codecov["coverage"]["status"][status]["default"]["target"] == f"{fail_under}%"

@@ -22,6 +22,7 @@ dev = [
   "ast-grep-cli>=0.51",
   # Reads `docker-compose.yaml` and the Kubernetes manifest in the tests
   "pyyaml>=6.0",
+  "coverage[toml]>=7.6",
 ]
 # Documentation (`mkdocs.yml`), built by Read the Docs (`.readthedocs.yaml`)
 # and in CI. The packages that add warnings, which fail the strict build,
@@ -46,6 +47,18 @@ markers = [
   "kubernetes: needs the service deployed by scripts/test-kubernetes.sh",
 ]
 addopts = "-ra"
+
+[tool.coverage.run]
+# The Python code of `files` in `[tool.mypy]`
+source = ["service", "harness", "scripts"]
+branch = true
+
+[tool.coverage.report]
+exclude_also = ['if __name__ == "__main__":']
+# `make coverage` and `coverage xml` (CI) fail below this; Codecov's targets
+# are the same (`codecov.yml`). The coverage of the unit tests when it was
+# introduced, rounded down: raise it with tests, up to 100
+fail_under = 57
 
 [tool.ruff]
 line-length = 120

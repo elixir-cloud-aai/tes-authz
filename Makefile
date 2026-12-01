@@ -4,7 +4,7 @@ COMPOSE := eval "$$(python3 harness/stack.py)" && docker compose -p "$$TES_AUTHZ
 export UV_CACHE_DIR := $(CURDIR)/.cache/uv
 export UV_PROJECT_ENVIRONMENT := $(CURDIR)/.venv
 
-.PHONY: test up down logs unit golden lint kubernetes image
+.PHONY: test up down logs unit coverage golden lint kubernetes image
 
 ## Run everything (lint, types, policy check, services, all suites, cleanup).
 test:
@@ -33,6 +33,11 @@ image:
 ## Unit tests only (no containers).
 unit:
 	uv run pytest -p no:cacheprovider -m "not services"
+
+## Unit tests under coverage, then the report (fails below fail_under in pyproject.toml).
+coverage:
+	uv run coverage run -m pytest -p no:cacheprovider -m "not services"
+	uv run coverage report
 
 ## Regenerate the golden files after changing scripts/gen_golden.py.
 golden:
