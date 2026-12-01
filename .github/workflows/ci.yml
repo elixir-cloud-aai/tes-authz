@@ -341,23 +341,25 @@ jobs:
           if [[ "${EVENT}" == "pull_request" || "${UPSTREAM}" != "true" ]]; then
               level=warning
           fi
-          # The commit of the (annotated) tag, if any: later commits are
-          # skipped, but not the tagged commit itself (e.g., if it was
-          # tagged before this job ran). If the lookup fails, the release
-          # counts as in preparation (warnings) or the job fails (errors)
-          if ! refs="$(git ls-remote origin "refs/tags/v${version}^{}")"; then
+          # The commit of the tag, if any (of an annotated tag, its peeled
+          # `^{}` line): later commits are skipped, but not the tagged commit
+          # itself (e.g., if it was tagged before this job ran). If the
+          # lookup fails, the release counts as in preparation (warnings) or
+          # the job fails (errors)
+          if ! refs="$(git ls-remote origin "refs/tags/v${version}" "refs/tags/v${version}^{}")"; then
               echo "::${level}::Could not look up the tag v${version}"
               [[ "${level}" == "warning" ]] || exit 1
               refs=""
           fi
-          tagged="$(cut -f1 <<< "${refs}")"
+          tagged="$(awk '{ if (substr($2, length($2) - 2) == "^{}") peeled = $1; else tag = $1 } END { print (peeled != "" ? peeled : tag) }' <<< "${refs}")"
           if [[ -n "${tagged}" && "${tagged}" != "${SHA}" ]]; then
               echo "v${version} is tagged: no release in preparation"
               exit 0
           fi
           # The commit of `publish-release` that the release workflow pins;
           # without one, the notes' format can't be checked (warning or error)
-          checker="$(sed -En 's#^[[:space:]]*uses:[[:space:]]*elixir-cloud-aai/\.github/actions/publish-release@([0-9a-f]{40}).*#\1#p' .github/workflows/release.yml | sort -u)"
+          # (keys and values also quoted, as `scripts/check_action_pins.py` reads them)
+          checker="$(sed -En "s#^[[:space:]]*(-[[:space:]]+)?[\"']?uses[\"']?:[[:space:]]*[\"']?elixir-cloud-aai/\\.github/actions/publish-release@([0-9a-f]{40}).*#\\2#p" .github/workflows/release.yml | sort -u)"
           if [[ ! "${checker}" =~ ^[0-9a-f]{40}$ ]]; then
               echo "::${level}::release.yml must pin publish-release to one commit SHA, found: ${checker:-none}"
               [[ "${level}" == "warning" ]] || exit 1
@@ -368,11 +370,12 @@ jobs:
             echo "level=${level}"
             echo "checker=${checker}"
           } >> "${GITHUB_OUTPUT}"
-      # Fails the job on errors; with warnings, the next step reports it
+      # A failure is reported by the next step, at the job's level, along
+      # with the other findings
       - name: Check out release notes checker
         id: checker
         if: ${{ steps.release.outputs.checker != '' }}
-        continue-on-error: ${{ steps.release.outputs.level == 'warning' }}
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: elixir-cloud-aai/.github
@@ -517,11 +520,6 @@ jobs:
       contents: read
       id-token: write # Sigstore signing certificates
       attestations: write # GitHub artifact attestations
-    # One run at a time per branch: a newer commit's run moves `dev` only
-    # after this one has finished, so an older run can't overwrite it later
-    concurrency:
-      group: ${{ github.workflow }}-publish-${{ github.ref }}
-      cancel-in-progress: false
     env:
       DIGEST: ${{ needs.push.outputs.digest }}
       SHA: ${{ github.sha }}
@@ -546,8 +544,10 @@ jobs:
         id: commit
         run: |
           tag="${IMAGE_NAME}:sha-${SHA}"
-          if published="$(docker buildx imagetools inspect "${tag}" \
-            --format '{{ json .Manifest }}' 2> inspect.txt | jq -r .digest)"; then
+          # The default shell has no `pipefail`: inspect first, then parse
+          if manifest="$(docker buildx imagetools inspect "${tag}" \
+            --format '{{ json .Manifest }}' 2> inspect.txt)"; then
+              published="$(jq -r .digest <<< "${manifest}")"
               if [[ ! "${published}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
                   echo "::error::Invalid digest '${published}' of ${tag}"
                   exit 1
@@ -591,9 +591,10 @@ jobs:
               echo "::error::${tag} points to ${actual}, expected ${DIGEST}"
               exit 1
           fi
-      # Checked right before the tag: runs are serialised (`concurrency`),
-      # so a newer commit pushed after this check moves `dev` once its own
-      # run passes; if it fails, `dev` stays at the newest published commit
+      # Checked right before the tag, so that an older run doesn't move
+      # `dev` back: a newer commit's run reaches this step minutes after its
+      # push (tests, scan), long after this check and tag. If that run
+      # fails, `dev` stays at the newest published commit
       - name: Tag image dev if commit is branch head
         env:
           REPOSITORY: ${{ github.repository }}
