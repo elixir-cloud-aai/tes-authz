@@ -2,7 +2,11 @@
 
 The image `docker.io/elixircloud/tes-authz` is the OPA reference decision service in one container: OPA, the AuthZEN front (`service/opa_front.py`) and the reference policy (`service/policy/`) of the release it is built from. It holds no policy data and no settings: you mount your copy of the policy data and set the rest in the environment. It is meant to run next to a TES, e.g. as a sidecar of the TES API pod, or on its own, like the [Kubernetes manifest](operators.md#kubernetes).
 
-Releases tag the image with the version (e.g. `0.1.0`, no `v`), sign it and attest its build provenance; nothing is tagged `latest`. The policy in an image is that of its release, so a new policy means a new image. To try a commit between releases, build it from a checkout: `docker build -t tes-authz .`. The [release notes](releases/0.1.0.md) list what each release brings.
+Releases tag the image with the version (e.g. `0.1.0`, no `v`), sign it and attest its build provenance; nothing is tagged `latest`. The policy in an image is that of its release, so a new policy means a new image. To try the current state of `dev` between releases, use a [development image](#development-images), or build one from a checkout: `docker build -t tes-authz .`. The [release notes](releases/0.1.0.md) list what each release brings.
+
+## Development images
+
+Each push to `dev` whose tests and image scan pass publishes an image of that commit (the release readiness checks don't gate it), tagged `sha-<commit>` (the full commit SHA; set once and never moved, also on re-runs) and `dev` (moving: the newest published commit of `dev`), for testing the current head before a release, e.g. a TES chart with the decision service as a sidecar. Like release images, they are scanned before they are tagged, signed and attested (see [Verify an image](#verify-an-image)). They are unreleased: their policy and contract may change with the next commit, so don't run them in production, and pin a digest rather than the `dev` tag. Only a commit that is still the head of `dev` when its image is published moves `dev`; a newer commit moves it once its own run passes.
 
 ## What runs
 
@@ -104,3 +108,14 @@ gh attestation verify "oci://$image" --repo elixir-cloud-aai/tes-authz
 ```
 
 Pin the digest that these commands verified in your deployment.
+
+A [development image](#development-images) is signed by CI instead, on a push to `dev`. As `dev` moves, resolve the tag to a digest first (with Docker's `buildx` and `jq`), then verify and pin that digest:
+
+```sh
+repo=docker.io/elixircloud/tes-authz
+digest=$(docker buildx imagetools inspect "$repo:dev" --format '{{json .Manifest}}' | jq -r .digest)   # or :sha-<commit>
+cosign verify "$repo@$digest" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity 'https://github.com/elixir-cloud-aai/tes-authz/.github/workflows/ci.yml@refs/heads/dev'
+gh attestation verify "oci://$repo@$digest" --repo elixir-cloud-aai/tes-authz
+```

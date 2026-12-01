@@ -47,6 +47,7 @@ Every engine sits behind the same AuthZEN endpoint, so a TES can't tell them apa
 - **Claim normalisation** (`string_list`): a string becomes a one-element list; other types become an empty list.
 - **Identifier encoding** (`encode_id`, `hash_id`): for engines with identifier limits.
 - **Fail closed**: an engine error gives `502`, which the TES turns into `503`.
+- **Request IDs** (`valid_request_id`): a client's `X-Request-ID` is echoed, logged and forwarded only if it is 1 to 128 characters of `A-Z`, `a-z`, `0-9`, `.`, `_` and `-`; otherwise, and when it is missing, the shim uses a fresh ID.
 
 The repository root holds the specification (`spec/`), the decision service that the image ships (`service/`), the conformance harness (`harness/`: TES adapters, mock OIDC issuer, stub, OpenFGA reference engine, golden requests), the Kubernetes manifest (`deployment/`), and `docs/`, `scripts/` and `tests/`.
 
