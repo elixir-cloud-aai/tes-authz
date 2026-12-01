@@ -518,6 +518,12 @@ def test_valid_request_id_replaces_other_values(value: str | None) -> None:
     assert common.REQUEST_ID_PATTERN.fullmatch(generated)
 
 
+@pytest.mark.parametrize("value", [" abc", "abc ", "\tabc\t"])
+def test_valid_request_id_strips_surrounding_whitespace(value: str) -> None:
+    """Spaces and tabs around a valid ID are not part of it (RFC 9110, section 5.5)."""
+    assert common.valid_request_id(value) == "abc"
+
+
 def test_valid_request_id_is_fresh_each_time() -> None:
     """Generated IDs differ between requests."""
     assert common.valid_request_id(None) != common.valid_request_id(None)

@@ -342,10 +342,11 @@ def post_json(url: str, body: Any, timeout: float, headers: dict[str, str] | Non
 def valid_request_id(value: str | None) -> str:
     """Return the request ID a shim echoes, logs and forwards.
 
-    A client-supplied ``X-Request-ID`` is kept only if it is a short token
-    (``REQUEST_ID_PATTERN``). Anything else, a folded or line-broken header
-    included, could split the response headers or forge log lines, so it is
-    replaced by a fresh ID, as is a missing header.
+    A client-supplied ``X-Request-ID`` is kept, without surrounding spaces
+    and tabs, only if it is a short token (``REQUEST_ID_PATTERN``). Anything
+    else, a folded or line-broken header included, could split the response
+    headers or the log line of the request ID, so it is replaced by a fresh
+    ID, as is a missing header.
 
     Args:
         value: The incoming ``X-Request-ID`` header, or ``None``.
@@ -353,9 +354,9 @@ def valid_request_id(value: str | None) -> str:
     Returns:
         The client's ID if valid, otherwise a newly generated one.
     """
-    if value is not None and REQUEST_ID_PATTERN.fullmatch(value):
-        # A no-op after the full match; code scanning recognises it as the
-        # header-injection sanitizer (py/http-response-splitting).
+    if value is not None and REQUEST_ID_PATTERN.fullmatch(value := value.strip(" \t")):
+        # Deliberately a no-op after the full match: code scanning recognises
+        # it as the header-injection sanitizer (py/http-response-splitting).
         return value.replace("\n", "")
     return uuid.uuid4().hex
 
