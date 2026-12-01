@@ -137,7 +137,9 @@ jobs:
         run: make coverage
       # Upload errors fail the workflow only on pushes to this repository:
       # forks, and pull requests from forks or Dependabot, get no Codecov token
+      # Also if the coverage is below `fail_under`, so that Codecov shows it
       - name: Upload coverage to Codecov
+        if: ${{ !cancelled() && hashFiles('coverage.xml') != '' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}

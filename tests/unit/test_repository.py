@@ -16,6 +16,12 @@ CHECK_RELEASE = "elixir-cloud-aai/.github/actions/check-release@"
 CODECOV_ACTION = "codecov/codecov-action@"
 """The action that uploads the coverage report to Codecov."""
 
+UPLOAD_IF = "${{ !cancelled() && hashFiles('coverage.xml') != '' }}"
+"""When CI uploads the coverage: whenever `make coverage` wrote the report."""
+
+FAIL_IF_ERROR = "${{ github.event_name == 'push' && github.repository_owner == 'elixir-cloud-aai' }}"
+"""When an upload error fails CI: only on pushes in the organisation's repository."""
+
 
 def test_check_release_keeps_its_default_branch() -> None:
     """The release workflow accepts only commits on `main` (check-release's default).
@@ -63,12 +69,12 @@ def test_ci_uploads_unit_test_coverage_fork_safe() -> None:
     steps = workflow["jobs"]["test"]["steps"]
     uploads = [step for step in steps if step.get("uses", "").startswith(CODECOV_ACTION)]
     assert len(uploads) == 1, "the test job uploads the coverage once"
+    # Also when the coverage is below `fail_under`, so that Codecov shows it
+    assert uploads[0]["if"] == UPLOAD_IF
     upload = uploads[0]["with"]
     assert upload["files"] == "./coverage.xml"
     assert upload["token"] == "${{ secrets.CODECOV_TOKEN }}"
-    fail = upload["fail_ci_if_error"]
-    assert "github.event_name == 'push'" in fail
-    assert "github.repository_owner == 'elixir-cloud-aai'" in fail
+    assert upload["fail_ci_if_error"] == FAIL_IF_ERROR
     assert any("make coverage" in step.get("run", "") for step in steps)
 
 
@@ -79,3 +85,16 @@ def test_codecov_targets_follow_fail_under() -> None:
     codecov = yaml.safe_load((ROOT / "codecov.yml").read_text())
     for status in ("project", "patch"):
         assert codecov["coverage"]["status"][status]["default"]["target"] == f"{fail_under}%"
+
+
+def test_coverage_measures_python_subprocesses() -> None:
+    """Coverage follows the Python processes that the unit tests start (e.g. `service/opa_service.py`)."""
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    assert "subprocess" in pyproject["tool"]["coverage"]["run"]["patch"]
+    makefile = (ROOT / "Makefile").read_text()
+    recipe = makefile.split("\ncoverage:\n", 1)[1].split("\n\n", 1)[0]
+    # Combined before reporting; the XML is written before the threshold
+    # check, so that CI uploads it also below `fail_under`
+    commands = [line.strip() for line in recipe.splitlines()]
+    assert commands.index("uv run coverage combine") < commands.index("uv run coverage xml --fail-under=0")
+    assert commands.index("uv run coverage xml --fail-under=0") < commands.index("uv run coverage report")
