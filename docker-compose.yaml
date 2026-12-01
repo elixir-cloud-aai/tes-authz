@@ -34,7 +34,7 @@ x-python: &python
 services:
   opa:
     <<: *hardening
-    image: openpolicyagent/opa:1.22.4
+    image: openpolicyagent/opa:1.23.0
     container_name: ${TES_AUTHZ_PROJECT:-tes-authz}-opa
     user: "65534:65534"
     command:
@@ -65,7 +65,7 @@ services:
 
   openfga:
     <<: *hardening
-    image: openfga/openfga:v1.22.1
+    image: openfga/openfga:v1.23.0
     container_name: ${TES_AUTHZ_PROJECT:-tes-authz}-openfga
     command: ["run"]
     environment:
