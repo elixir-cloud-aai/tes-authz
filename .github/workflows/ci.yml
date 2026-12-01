@@ -120,7 +120,7 @@ jobs:
           pre-commit run --all-files --show-diff-on-failure
           pre-commit run --all-files --hook-stage manual gitleaks-all
 
-  # The tests that need no containers
+  # The tests that need no containers, under coverage, uploaded to Codecov
   test:
     name: Test
     runs-on: ubuntu-latest
@@ -141,8 +141,21 @@ jobs:
           version-file: uv.lock
       - name: Install dependencies
         run: uv sync --locked --python "$(which python)"
-      - name: Run unit tests
-        run: make unit
+      # `make unit` under coverage, writes `coverage.xml`; fails below
+      # `fail_under` (`pyproject.toml`)
+      - name: Run unit tests with coverage
+        run: make coverage
+      # Upload errors fail the workflow only on pushes to this repository:
+      # forks, and pull requests from forks or Dependabot, get no Codecov token
+      # Also if the coverage is below `fail_under`, so that Codecov shows it
+      - name: Upload coverage to Codecov
+        if: ${{ !cancelled() && hashFiles('coverage.xml') != '' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./coverage.xml
+          fail_ci_if_error: ${{ github.event_name == 'push' && github.repository_owner == 'elixir-cloud-aai' }}
+          verbose: true
 
   # Everything `make test` runs (`scripts/test.sh`): lint, types, `opa check`,
   # then the Docker Compose services (engines, shims, stub and mock OIDC
