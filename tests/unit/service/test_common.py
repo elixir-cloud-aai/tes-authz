@@ -560,3 +560,11 @@ def test_shim_replaces_an_invalid_request_id(shim: tuple[str, int, list[dict[str
     assert common.REQUEST_ID_PATTERN.fullmatch(ids[0].decode())
     assert b"first" not in ids[0] and b"has" not in ids[0]
     assert forwarded == [{"X-Request-ID": ids[0].decode()}]
+
+
+def test_shim_replacement_ids_are_fresh_per_request(shim: tuple[str, int, list[dict[str, str]]]) -> None:
+    """Each request with an invalid or missing ID gets its own replacement ID."""
+    host, port, forwarded = shim
+    ids = [_request_ids(_post_raw(host, port, line)[1])[0] for line in (b"X-Request-ID: has space", b"", b"")]
+    assert len(set(ids)) == len(ids)
+    assert [f["X-Request-ID"] for f in forwarded] == [i.decode() for i in ids]

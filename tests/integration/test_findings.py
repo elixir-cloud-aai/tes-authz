@@ -155,6 +155,18 @@ def test_shims_replace_invalid_request_id(services, value: str | None) -> None:
         assert REQUEST_ID_PATTERN.fullmatch(echoed)
 
 
+def test_shims_replacement_ids_are_fresh(services) -> None:
+    """Each request without a valid X-Request-ID gets its own replacement ID (#67)."""
+    for engine in ENGINES.values():
+        echoed = set()
+        for _ in range(2):
+            req = urllib.request.Request(engine.host_url, method="POST", data=b"{}")
+            req.add_header("Content-Type", "application/json")
+            with urllib.request.urlopen(req, timeout=5) as response:
+                echoed.add(response.headers.get("X-Request-ID"))
+        assert len(echoed) == 2 and None not in echoed
+
+
 def test_opa_front_fails_closed_when_opa_is_down(monkeypatch):
     """The OPA front raises (502 to the TES) when OPA is unreachable."""
     monkeypatch.setattr(opa_front, "OPA_URL", "http://127.0.0.1:9")
