@@ -346,7 +346,7 @@ jobs:
           # itself (e.g., if it was tagged before this job ran). If the
           # lookup fails, the release counts as in preparation (warnings) or
           # the job fails (errors)
-          if ! refs="$(git ls-remote origin "refs/tags/v${version}" "refs/tags/v${version}^{}")"; then
+          if ! refs="$(git ls-remote --tags origin "refs/tags/v${version}" "refs/tags/v${version}^{}")"; then
               echo "::${level}::Could not look up the tag v${version}"
               [[ "${level}" == "warning" ]] || exit 1
               refs=""
