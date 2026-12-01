@@ -50,7 +50,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: opa
-          image: docker.io/openpolicyagent/opa:1.22.4@sha256:ff50f50332ff9e722ffafe2658c195ced1f9b6d4f3064000c2ecfa8cdf7acccf
+          image: docker.io/openpolicyagent/opa:1.23.0@sha256:e9feba5a5a7c563f8f2f99a14561f0eb828a49b952ef1f4be1a7a8260c7341c0
           # `--ignore=.*` skips the hidden `..data` directories of ConfigMap
           # volumes, which would load the policy twice. The diagnostic
           # address serves only /health and /metrics, for the probes
