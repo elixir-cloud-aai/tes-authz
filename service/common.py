@@ -25,6 +25,7 @@ import os
 import re
 import urllib.error
 import urllib.request
+import uuid
 from collections.abc import Callable, Iterable
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -75,6 +76,12 @@ SOCKET_TIMEOUT = 5.0
 Total request time and the number of connections are not bounded here;
 a deployment limits them in the mesh or gateway in front of the shim.
 """
+
+REQUEST_ID_MAX_LENGTH = 128
+"""Longest ``X-Request-ID`` a shim accepts from a client."""
+
+REQUEST_ID_PATTERN = re.compile(rf"[A-Za-z0-9._-]{{1,{REQUEST_ID_MAX_LENGTH}}}")
+"""Accepted ``X-Request-ID`` values (matched in full): a short token, no spaces or line breaks."""
 
 log = logging.getLogger("tes-authz-shim")
 
@@ -332,6 +339,27 @@ def post_json(url: str, body: Any, timeout: float, headers: dict[str, str] | Non
         raise UpstreamError(f"upstream failure: {exc}") from exc
 
 
+def valid_request_id(value: str | None) -> str:
+    """Return the request ID a shim echoes, logs and forwards.
+
+    A client-supplied ``X-Request-ID`` is kept only if it is a short token
+    (``REQUEST_ID_PATTERN``). Anything else, a folded or line-broken header
+    included, could split the response headers or forge log lines, so it is
+    replaced by a fresh ID, as is a missing header.
+
+    Args:
+        value: The incoming ``X-Request-ID`` header, or ``None``.
+
+    Returns:
+        The client's ID if valid, otherwise a newly generated one.
+    """
+    if value is not None and REQUEST_ID_PATTERN.fullmatch(value):
+        # A no-op after the full match; code scanning recognises it as the
+        # header-injection sanitizer (py/http-response-splitting).
+        return value.replace("\n", "")
+    return uuid.uuid4().hex
+
+
 Decide = Callable[[dict[str, Any], dict[str, str]], bool]
 """A shim's decision function: request and forwarded headers to a decision."""
 
@@ -368,6 +396,13 @@ def make_handler(decide: Decide, metadata: dict[str, Any]) -> type[BaseHTTPReque
             log.debug(format, *args)
 
         def _send(self, status: int, body: Any, request_id: str | None = None) -> None:
+            """Write a JSON response.
+
+            Args:
+                status: The HTTP status.
+                body: The JSON-serialisable body.
+                request_id: The validated request ID to echo, if any.
+            """
             data = json.dumps(body).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
@@ -388,7 +423,7 @@ def make_handler(decide: Decide, metadata: dict[str, Any]) -> type[BaseHTTPReque
 
         def do_POST(self) -> None:
             """Serve the AuthZEN Access Evaluation endpoint."""
-            request_id = self.headers.get("X-Request-ID")
+            request_id = valid_request_id(self.headers.get("X-Request-ID"))
             if self.path != "/access/v1/evaluation":
                 self._send(HTTPStatus.NOT_FOUND, {"error": "not found"}, request_id)
                 return
@@ -413,7 +448,7 @@ def make_handler(decide: Decide, metadata: dict[str, Any]) -> type[BaseHTTPReque
                 log.info("deny (contract): %s request_id=%s", exc, request_id)
                 self._send(HTTPStatus.OK, {"decision": False}, request_id)
                 return
-            forward = {"X-Request-ID": request_id} if request_id else {}
+            forward = {"X-Request-ID": request_id}
             try:
                 decision = decide(req, forward)
             except UpstreamError as exc:

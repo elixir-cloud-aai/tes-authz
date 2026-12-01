@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 import opa_front
-from common import UpstreamError
+from common import REQUEST_ID_MAX_LENGTH, REQUEST_ID_PATTERN, UpstreamError
 from harness.engines import ENGINES, OPENFGA_API
 
 from ..conftest import http
@@ -131,6 +131,28 @@ def test_shims_echo_request_id(services):
         req.add_header("X-Request-ID", "tes-authz-findings-2")
         with urllib.request.urlopen(req, timeout=5) as response:
             assert response.headers.get("X-Request-ID") == "tes-authz-findings-2"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [None, "has space", "x" * (REQUEST_ID_MAX_LENGTH + 1)],
+    ids=["absent", "space", "over-long"],
+)
+def test_shims_replace_invalid_request_id(services, value: str | None) -> None:
+    """The shims answer a missing or invalid X-Request-ID with a fresh, valid ID (#67).
+
+    Folded and line-broken values can't be sent with ``urllib``; the unit
+    tests of ``common.make_handler`` send them over a raw socket.
+    """
+    for engine in ENGINES.values():
+        req = urllib.request.Request(engine.host_url, method="POST", data=b"{}")
+        req.add_header("Content-Type", "application/json")
+        if value is not None:
+            req.add_header("X-Request-ID", value)
+        with urllib.request.urlopen(req, timeout=5) as response:
+            echoed = response.headers.get("X-Request-ID")
+        assert echoed is not None and echoed != value
+        assert REQUEST_ID_PATTERN.fullmatch(echoed)
 
 
 def test_opa_front_fails_closed_when_opa_is_down(monkeypatch):
