@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import threading
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -11,6 +10,8 @@ from typing import Any
 import pytest
 
 from scripts import gen_golden, k8s_probe
+
+from ..helpers.loopback import StatusServer
 
 # gen_golden.py
 
@@ -62,8 +63,8 @@ def test_check_mode_names_outdated_and_stale_files(out: Path, monkeypatch: pytes
 # k8s_probe.py
 
 
-class Server:
-    """A loopback server that answers every ``GET`` with one status."""
+class Server(StatusServer):
+    """A loopback status server with the URL of its health check."""
 
     def __init__(self, status: int) -> None:
         """Start the server.
@@ -71,26 +72,8 @@ class Server:
         Args:
             status: The status of every answer.
         """
-
-        class Handler(BaseHTTPRequestHandler):
-            def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
-                """Keep the test output quiet."""
-
-            def do_GET(self) -> None:
-                self.send_response(status)
-                self.send_header("Content-Length", "0")
-                self.end_headers()
-
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/health"
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-        self.thread.start()
-
-    def close(self) -> None:
-        """Stop the server."""
-        self.server.shutdown()
-        self.server.server_close()
-        self.thread.join()
+        super().__init__(status)
+        self.url = f"{self.base}/health"
 
 
 @pytest.fixture

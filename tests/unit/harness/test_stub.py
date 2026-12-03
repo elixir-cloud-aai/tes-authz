@@ -17,6 +17,7 @@ from harness.stub import recording_pdp
 from harness.stub_client import ALLOW, DENY, StubClient, rule
 
 from ...conftest import http as http_json
+from ...helpers.loopback import FakeMainServer
 
 REQUEST = {
     "subject": {"type": "user", "id": "alice"},
@@ -171,13 +172,11 @@ def test_main_serves_on_the_configured_port(monkeypatch: pytest.MonkeyPatch) -> 
     """``main`` serves on ``STUB_PORT``."""
     calls: list[Any] = []
 
-    class Server:
-        server_address = ("0.0.0.0", 9001)
+    def fake_make_server(port: int) -> tuple[FakeMainServer, None]:
+        calls.append(port)
+        return FakeMainServer(calls, 9001), None
 
-        def serve_forever(self) -> None:
-            calls.append("serving")
-
-    monkeypatch.setattr(recording_pdp, "make_server", lambda port: calls.append(port) or (Server(), None))
+    monkeypatch.setattr(recording_pdp, "make_server", fake_make_server)
     monkeypatch.setenv("STUB_PORT", "9001")
     recording_pdp.main()
     assert calls == [9001, "serving"]

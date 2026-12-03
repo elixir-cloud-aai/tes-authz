@@ -10,14 +10,14 @@ from __future__ import annotations
 import importlib.util
 import json
 import socket
-import threading
 from collections.abc import Iterator
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 
 import pytest
+
+from ...helpers.loopback import LoopbackServer, QuietHandler
 
 ROOT = Path(__file__).resolve().parents[3]
 POLICY = ROOT / "service" / "reference-policy.json"
@@ -37,7 +37,7 @@ def setup_module() -> ModuleType:
     return module
 
 
-class FakeOpenFga:
+class FakeOpenFga(LoopbackServer):
     """A loopback stand-in for the parts of OpenFGA's API that the setup job calls."""
 
     def __init__(self) -> None:
@@ -46,10 +46,7 @@ class FakeOpenFga:
         self.evaluation_status = 200
         fake = self
 
-        class Handler(BaseHTTPRequestHandler):
-            def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
-                """Keep the test output quiet."""
-
+        class Handler(QuietHandler):
             def _answer(self, status: int, body: Any) -> None:
                 data = json.dumps(body).encode()
                 self.send_response(status)
@@ -57,11 +54,11 @@ class FakeOpenFga:
                 self.end_headers()
                 self.wfile.write(data)
 
-            def do_GET(self) -> None:
+            def do_GET(self) -> None:  # noqa: N802 (http.server's name)
                 fake.calls.append(("GET", self.path, None))
                 self._answer(200, {"status": "SERVING"})
 
-            def do_POST(self) -> None:
+            def do_POST(self) -> None:  # noqa: N802 (http.server's name)
                 body = json.loads(self.rfile.read(min(int(self.headers["Content-Length"]), 1024 * 1024)))
                 fake.calls.append(("POST", self.path, body))
                 if self.path == "/stores":
@@ -75,16 +72,8 @@ class FakeOpenFga:
                 else:
                     self._answer(fake.evaluation_status, {"decision": False})
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-        self.thread.start()
-
-    def close(self) -> None:
-        """Stop the server."""
-        self.server.shutdown()
-        self.server.server_close()
-        self.thread.join()
+        super().__init__(Handler)
+        self.url = self.base
 
 
 @pytest.fixture

@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -148,7 +149,7 @@ REQUEST = {"subject": {"type": "user", "id": "u"}, "action": {"name": "GetTask"}
 
 
 @pytest.fixture
-def golden_root(monkeypatch, tmp_path):
+def golden_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     """Point the golden module at an empty tree under ``tmp_path``.
 
     Returns:
@@ -164,7 +165,7 @@ def golden_root(monkeypatch, tmp_path):
     return root
 
 
-def test_bare_requests_and_sidecar_expectations_load(golden_root):
+def test_bare_requests_and_sidecar_expectations_load(golden_root: Path) -> None:
     """Bare requests load; the sidecar fills expectations the file doesn't set; other JSON is skipped."""
     requests = golden_root / "requests"
     (requests / "bare.json").write_text(json.dumps(REQUEST))
@@ -187,14 +188,14 @@ def test_bare_requests_and_sidecar_expectations_load(golden_root):
 
 
 @pytest.mark.parametrize("value", [True, {}, {"decision": "true"}])
-def test_expectations_need_a_boolean_decision(golden_root, value):
+def test_expectations_need_a_boolean_decision(golden_root: Path, value: Any) -> None:
     """An expectation without a boolean ``decision`` is refused."""
     (golden_root / "requests" / "case.json").write_text(json.dumps({"request": REQUEST, "expect": {"p": value}}))
     with pytest.raises(ValueError, match="needs a boolean 'decision'"):
         load_cases()
 
 
-def test_duplicate_case_names_are_refused(golden_root):
+def test_duplicate_case_names_are_refused(golden_root: Path) -> None:
     """Two files that give the same case name are refused."""
     (golden_root / "rec").mkdir()
     (golden_root / "rec" / "x.json").write_text(json.dumps(REQUEST))
@@ -205,7 +206,7 @@ def test_duplicate_case_names_are_refused(golden_root):
         load_cases()
 
 
-def test_instantiate_fills_and_drops_placeholders():
+def test_instantiate_fills_and_drops_placeholders() -> None:
     """Placeholders take their fixture values; ``None`` drops the key; unknown ones stay."""
     template = {"a": "{{owner}}", "b": ["{{owner}}", 1, "{x}"], "c": "{{gone}}", "d": "{{unknown}}"}
     assert golden.instantiate(template, {"owner": "u1", "gone": None}) == {
@@ -228,6 +229,6 @@ def test_instantiate_fills_and_drops_placeholders():
         ("a", "b", ["$: 'b' != 'a'"]),
     ],
 )
-def test_diff(expected, actual, differences):
+def test_diff(expected: Any, actual: Any, differences: list[str]) -> None:
     """The diff names missing, unexpected and different values by JSON path; masks match anything."""
     assert golden.diff(expected, actual) == differences

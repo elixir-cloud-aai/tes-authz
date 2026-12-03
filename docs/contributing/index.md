@@ -31,8 +31,11 @@ guide][contributing] and mind our [code of conduct][code-of-conduct].
   `harness/`, `scripts/`) completely; `make coverage` and CI fail below 100%.
   New code comes with its tests. Code that drives external processes (the
   TES adapters, the Kubernetes probe) is tested against fakes of their
-  commands (`tests/helpers/fake_commands.py`) and loopback servers; only a
-  line that can't be reached is excluded, with a comment saying why.
+  commands (`tests/helpers/fake_commands.py`) and loopback servers
+  (`tests/helpers/loopback.py`); only a line that can't be reached is
+  excluded, with a comment saying why. "Without containers" means every test
+  not marked `services`: the in-process tests in `tests/integration/` run in
+  `make unit` and `make coverage` too and count towards the 100%.
 - Documentation lives in `docs/` (MkDocs Material, `mkdocs.yml`), published
   on Read the Docs from `.readthedocs.yaml`. Changes to behaviour,
   configuration or the workflow update the docs in the same pull request.

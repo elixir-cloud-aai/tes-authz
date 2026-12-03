@@ -11,10 +11,7 @@ from __future__ import annotations
 
 import json
 import socket
-import subprocess
-import threading
 from collections.abc import Iterator
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +27,7 @@ from harness.tes.tesk import adapter as tesk
 from harness.tes.tesp import adapter as tesp
 
 from ...helpers.fake_commands import SERVE, calls, install
+from ...helpers.loopback import FakeProcess, StatusServer
 
 ALICE = Identity("alice", {"scope": "openid"})
 PROTES = Identity("protes", {"scope": "openid tes"}, client_credentials=True)
@@ -41,38 +39,6 @@ def _free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return int(sock.getsockname()[1])
-
-
-class StatusServer:
-    """A loopback server that answers every ``GET`` with one status."""
-
-    def __init__(self, status: int, port: int = 0) -> None:
-        """Start the server.
-
-        Args:
-            status: The status of every answer.
-            port: The port (0 picks a free one).
-        """
-
-        class Handler(BaseHTTPRequestHandler):
-            def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
-                """Keep the test output quiet."""
-
-            def do_GET(self) -> None:
-                self.send_response(status)
-                self.send_header("Content-Length", "0")
-                self.end_headers()
-
-        self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-        self.port = self.server.server_address[1]
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-        self.thread.start()
-
-    def close(self) -> None:
-        """Stop the server."""
-        self.server.shutdown()
-        self.server.server_close()
-        self.thread.join()
 
 
 @pytest.fixture
@@ -92,49 +58,6 @@ def status_server() -> Iterator[Any]:
     yield start
     for server in servers:
         server.close()
-
-
-class FakeProcess:
-    """A process stand-in for the waits and stops of the adapters."""
-
-    def __init__(self, returncode: int | None = None, ignores_terminate: bool = False) -> None:
-        """Create the process.
-
-        Args:
-            returncode: The exit status ``poll`` reports (``None``: running).
-            ignores_terminate: Whether ``wait`` with a timeout times out.
-        """
-        self.returncode = returncode
-        self.ignores_terminate = ignores_terminate
-        self.calls: list[str] = []
-
-    def poll(self) -> int | None:
-        """Return the exit status, if any."""
-        return self.returncode
-
-    def terminate(self) -> None:
-        """Record the termination."""
-        self.calls.append("terminate")
-
-    def kill(self) -> None:
-        """Record the kill."""
-        self.calls.append("kill")
-
-    def wait(self, timeout: float | None = None) -> int:
-        """Time out once if the process ignores ``SIGTERM``.
-
-        Args:
-            timeout: Seconds to wait.
-
-        Returns:
-            The exit status.
-
-        Raises:
-            subprocess.TimeoutExpired: If the process ignores ``SIGTERM``.
-        """
-        if timeout is not None and self.ignores_terminate:
-            raise subprocess.TimeoutExpired("tes", timeout)
-        return 0
 
 
 class FakeOidc:
@@ -461,7 +384,11 @@ def test_tesp_start_holds_pulsar_and_stops(tesp_python: int, tmp_path: Path, mon
     finally:
         adapter.stop()
         if adapter._hold is not None:
+            # close() alone doesn't wake the thread blocked in accept()
+            adapter._hold._server.shutdown(socket.SHUT_RDWR)
             adapter._hold._server.close()
+            for connection in adapter._hold._held:
+                connection.close()
     drop, serve, *_ = calls(tmp_path / "commands.jsonl")
     assert drop[1] == "-c" and "drop_database('tesp')" in drop[2]
     assert serve[1:4] == ["-m", "uvicorn", "tesp_api.tesp_api:app"]

@@ -24,6 +24,7 @@ import opa_service
 import pytest
 
 from ...conftest import http
+from ...helpers.loopback import FakeProcess
 from ...helpers.prefixes import MALFORMED_PREFIXES, PREFIX_FIELDS, with_prefixes
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -402,52 +403,6 @@ def test_service_exits_with_2_when_opa_cant_be_run(service_env: dict[str, str], 
 # Supervision edge cases, in process with fakes for OPA and the front
 
 
-class _FakeProcess:
-    """A stand-in for OPA's ``Popen`` that runs until terminated."""
-
-    def __init__(self, ignores_terminate: bool = False) -> None:
-        """Create the process.
-
-        Args:
-            ignores_terminate: Whether the first ``wait`` with a timeout
-                times out (OPA doesn't stop on ``SIGTERM``).
-        """
-        self.ignores_terminate = ignores_terminate
-        self.returncode: int | None = None
-        self.calls: list[str] = []
-
-    def poll(self) -> int | None:
-        """Return the exit status, if the process exited."""
-        return self.returncode
-
-    def terminate(self) -> None:
-        """Record the termination."""
-        self.calls.append("terminate")
-
-    def kill(self) -> None:
-        """Record the kill and exit."""
-        self.calls.append("kill")
-        self.returncode = -9
-
-    def wait(self, timeout: float | None = None) -> int | None:
-        """Exit, or time out once if the process ignores ``SIGTERM``.
-
-        Args:
-            timeout: Seconds to wait.
-
-        Returns:
-            The exit status.
-
-        Raises:
-            subprocess.TimeoutExpired: If the process ignores ``SIGTERM``.
-        """
-        if timeout is not None and self.ignores_terminate:
-            raise subprocess.TimeoutExpired("opa", timeout)
-        if self.returncode is None:
-            self.returncode = 0
-        return self.returncode
-
-
 class _FakeServer:
     """A stand-in for the front's server that records its lifecycle."""
 
@@ -474,7 +429,7 @@ def settings(service_env: dict[str, str]) -> opa_service.Settings:
     return opa_service.load_settings(service_env)
 
 
-def _patch_startup(monkeypatch: pytest.MonkeyPatch, process: _FakeProcess, server: _FakeServer) -> None:
+def _patch_startup(monkeypatch: pytest.MonkeyPatch, process: FakeProcess, server: _FakeServer) -> None:
     monkeypatch.setattr(opa_service.subprocess, "Popen", lambda command: process)
     monkeypatch.setattr(opa_service, "wait_for_opa", lambda *args: None)
     monkeypatch.setattr(opa_service, "make_server", lambda settings: server)
@@ -484,7 +439,11 @@ def test_stop_before_opa_starts_returns_0(monkeypatch: pytest.MonkeyPatch, setti
     """A stop that arrives before OPA is started ends the run with 0 at once."""
 
     def check_port_free(port: int) -> None:
-        os.kill(os.getpid(), signal.SIGTERM)
+        # Call the installed handler instead of signalling the test process:
+        # a handler installed too late fails this test instead of pytest
+        handler = signal.getsignal(signal.SIGTERM)
+        assert callable(handler)
+        handler(signal.SIGTERM, None)
 
     monkeypatch.setattr(opa_service, "check_port_free", check_port_free)
     monkeypatch.setattr(opa_service.subprocess, "Popen", lambda command: pytest.fail("OPA started"))
@@ -495,7 +454,7 @@ def test_front_that_never_served_is_closed_without_shutdown(
     monkeypatch: pytest.MonkeyPatch, settings: opa_service.Settings
 ) -> None:
     """If the front's thread can't start, the server is closed (not shut down) and OPA stopped."""
-    process, server = _FakeProcess(), _FakeServer()
+    process, server = FakeProcess(), _FakeServer()
     _patch_startup(monkeypatch, process, server)
 
     def thread(**kwargs: Any) -> threading.Thread:
@@ -510,7 +469,7 @@ def test_front_that_never_served_is_closed_without_shutdown(
 
 def test_opa_that_ignores_sigterm_is_killed(monkeypatch: pytest.MonkeyPatch, settings: opa_service.Settings) -> None:
     """OPA is killed if it doesn't stop within its grace period."""
-    process, server = _FakeProcess(ignores_terminate=True), _FakeServer()
+    process, server = FakeProcess(ignores_terminate=True), _FakeServer()
     _patch_startup(monkeypatch, process, server)
     monkeypatch.setattr(opa_service.threading.Event, "wait", lambda self, timeout=None: True)
     assert opa_service.run(settings) == 0
@@ -533,4 +492,4 @@ def test_wait_for_opa_retries_until_the_health_check_says_200(monkeypatch: pytes
     monkeypatch.setattr(opa_service.urllib.request, "urlopen", lambda url, timeout: Response())
     monkeypatch.setattr(opa_service.time, "sleep", lambda seconds: None)
     with pytest.raises(opa_service.ConfigError, match="not healthy after 0 s"):
-        opa_service.wait_for_opa("http://opa", _FakeProcess(), 0)  # type: ignore[arg-type]
+        opa_service.wait_for_opa("http://opa", FakeProcess(), 0)  # type: ignore[arg-type]

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import time
+from typing import Any
 
 import jwt
 import pytest
@@ -183,21 +184,26 @@ def test_b64url_refuses_impossible_lengths():
         b64url_decode("A")
 
 
-def test_key_generation_retries_equal_primes(monkeypatch):
+def test_key_generation_retries_equal_primes(monkeypatch: pytest.MonkeyPatch) -> None:
     """Equal primes (vanishingly rare) are drawn again."""
     real = minijose._random_prime
     first = real(512)
     primes = iter([first, first])
+    drawn: list[int] = []
 
-    def random_prime(bits):
-        return next(primes, None) or real(bits)
+    def random_prime(bits: int) -> int:
+        prime = next(primes, None) or real(bits)
+        drawn.append(prime)
+        return prime
 
     monkeypatch.setattr(minijose, "_random_prime", random_prime)
     key = generate_rsa_key(1024)
+    assert len(drawn) == 4
+    assert key.n == drawn[2] * drawn[3] != first**2
     assert key.n.bit_length() >= 1023
 
 
-def test_encode_jwt_refuses_bad_algorithms(key):
+def test_encode_jwt_refuses_bad_algorithms(key: Any) -> None:
     """RS256 needs a key; algorithms other than RS256 and none are refused."""
     with pytest.raises(ValueError, match="needs a key"):
         encode_jwt(_claims(), None, "RS256")

@@ -7,7 +7,7 @@ import json
 import socket
 import threading
 from collections.abc import Iterator
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -19,6 +19,7 @@ import openfga_shim
 from harness.golden import load_cases
 
 from ...conftest import http
+from ...helpers.loopback import LoopbackServer, QuietHandler
 from ...helpers.prefixes import MALFORMED_PREFIXES, PREFIX_FIELDS, with_prefixes
 from ...helpers.service_clients import MALFORMED_SERVICE_CLIENTS
 
@@ -683,7 +684,7 @@ def test_shim_maps_decision_errors(error: Exception, status: int, body: dict[str
         thread.join()
 
 
-class _JsonServer:
+class _JsonServer(LoopbackServer):
     """A loopback server that answers every POST with a fixed status and body."""
 
     def __init__(self, status: int, body: bytes) -> None:
@@ -694,27 +695,16 @@ class _JsonServer:
             body: The body of every answer.
         """
 
-        class Handler(BaseHTTPRequestHandler):
-            def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
-                """Keep the test output quiet."""
-
-            def do_POST(self) -> None:
+        class Handler(QuietHandler):
+            def do_POST(self) -> None:  # noqa: N802 (http.server's name)
                 self.rfile.read(min(int(self.headers["Content-Length"]), common.MAX_BODY_BYTES))
                 self.send_response(status)
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/"
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-        self.thread.start()
-
-    def close(self) -> None:
-        """Stop the server."""
-        self.server.shutdown()
-        self.server.server_close()
-        self.thread.join()
+        super().__init__(Handler)
+        self.url = f"{self.base}/"
 
 
 def test_post_json_returns_the_decoded_answer() -> None:

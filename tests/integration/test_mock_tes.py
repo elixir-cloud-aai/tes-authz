@@ -256,8 +256,12 @@ def test_userinfo_cache_is_bounded(start: Callable[..., Tes], monkeypatch: pytes
     """Beyond ``USERINFO_CACHE_SIZE`` answers, the oldest is dropped."""
     monkeypatch.setattr(server, "USERINFO_CACHE_SIZE", 1)
     tes = start(userinfo=True)
-    for _ in range(2):
-        assert tes.call("GET", "/tasks", "alice")[0] == 200
+    alice = {"Authorization": "Bearer " + tes.token("alice")}
+    bob = {"Authorization": "Bearer " + tes.token("bob")}
+    for headers in (alice, bob, alice):
+        assert http("GET", tes.url + "/tasks", None, headers)[0] == 200
+    # Bob's answer pushed Alice's out, so hers is fetched again
+    assert len([c for c in tes.oidc.userinfo_calls() if c.get("sub") == "alice"]) == 2
 
 
 @pytest.mark.parametrize(
