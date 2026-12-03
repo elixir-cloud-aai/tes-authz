@@ -477,13 +477,13 @@ def test_page_tokens_carry_the_list_scope(start: Callable[..., Tes]) -> None:
     """A page of the ``all`` scope gives an ``all`` page token, which the ``all`` scope accepts."""
     tes = start(pdp=True, operations=("create", "list"))
     tes.stub.script(default=ALLOW)
-    tes.create("alice")
-    tes.create("bob")
+    created = {tes.create("alice"), tes.create("bob")}
     tes.stub.script(default={"status": 200, "body": {"decision": True, "context": {"tes": {"list_scope": "all"}}}})
     page = tes.call("GET", "/tasks?page_size=1", "alice")[1]
     assert page["next_page_token"].startswith("all.")
     rest = tes.call("GET", f"/tasks?page_size=1&page_token={page['next_page_token']}", "alice")[1]
-    assert len(rest["tasks"]) == 1 and "next_page_token" not in rest
+    assert len(page["tasks"]) == len(rest["tasks"]) == 1 and "next_page_token" not in rest
+    assert {page["tasks"][0]["id"], rest["tasks"][0]["id"]} == created
 
 
 def test_failed_list_decisions(start: Callable[..., Tes]) -> None:

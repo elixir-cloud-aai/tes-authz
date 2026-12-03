@@ -495,7 +495,8 @@ def test_mock_identity_mapping(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_tesp_hold_stops_accepting_once_closed() -> None:
     """The stalled Pulsar's accept loop ends when its socket is closed."""
     hold = tesp._Hold(_free_port())
-    hold._server.shutdown(socket.SHUT_RDWR)
+    with contextlib.suppress(OSError):  # BSD and macOS refuse it on a listener
+        hold._server.shutdown(socket.SHUT_RDWR)
     hold._server.close()
     hold._accept()
     assert hold._held == []

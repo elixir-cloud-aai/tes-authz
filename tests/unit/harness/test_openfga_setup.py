@@ -106,9 +106,14 @@ def test_main_writes_model_tuples_and_state(
         ("POST", "/stores/s1/authorization-models", {"schema_version": "1.1"}),
         ("POST", "/stores/s1/write", {"writes": {"tuple_keys": tuples}, "authorization_model_id": "m1"}),
     ]
-    evaluations = openfga.calls[4:]
-    assert evaluations
-    assert all(path == "/stores/s1/access/v1/evaluation" for _, path, _ in evaluations)
+    claims = {"entitlements": policy["entitlement_claim"]}
+    worst = [
+        setup_module.to_openfga(case, claims)
+        for service in policy["services"]
+        for case in setup_module.worst_cases(policy, service)
+    ]
+    assert worst
+    assert openfga.calls[4:] == [("POST", "/stores/s1/access/v1/evaluation", body) for body in worst]
     state = json.loads((tmp_path / "state" / "openfga.json").read_text())
     assert state == {"store_id": "s1", "model_id": "m1", "claims": {"entitlements": policy["entitlement_claim"]}}
     assert capsys.readouterr().out == f"store=s1 model=m1 tuples={len(tuples)}\n"

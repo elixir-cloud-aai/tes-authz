@@ -13,6 +13,8 @@ from scripts import gen_golden, k8s_probe
 
 from ..helpers.loopback import StatusServer
 
+ROOT = Path(__file__).resolve().parents[2]
+
 # gen_golden.py
 
 
@@ -44,6 +46,12 @@ def test_write_mode_writes_the_files_and_removes_stale_ones(
     files = gen_golden.render()
     assert all(path.read_text() == text for path, text in files.items())
     assert not (out / "requests" / "stale.json").exists()
+    # The written tree is the repository's generated golden tree (its
+    # recorded Poiesis cases aside), independently of render()
+    checked_in = ROOT / "harness" / "golden"
+    expected = {"hook/create.json", "url-stripping.json"}
+    expected |= {f"requests/{path.name}" for path in (checked_in / "requests").glob("*.json")}
+    assert {str(path.relative_to(out)) for path in out.rglob("*.json")} == expected
     assert capsys.readouterr().out == f"wrote {len(files)} files\n"
     assert _main(monkeypatch, "--check") == 0
 
