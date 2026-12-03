@@ -13,6 +13,8 @@
 [![Build_status][badge-build-status]][badge-url-build-status]
 [![Docs][badge-docs]][badge-url-docs]
 [![Coverage][badge-coverage]][badge-url-coverage]
+[![GitHub_tag][badge-github-tag]][badge-url-github-tag]
+[![Docker_image][badge-docker]][badge-url-docker]
 [![DOI][badge-doi]][badge-url-doi]
 
 <!-- --8<-- [start:synopsis] -->
@@ -93,13 +95,17 @@ mind our [code of conduct][code-of-conduct].
 
 [badge-build-status]: <https://github.com/elixir-cloud-aai/tes-authz/actions/workflows/ci.yml/badge.svg?branch=dev>
 [badge-coverage]: <https://codecov.io/gh/elixir-cloud-aai/tes-authz/branch/dev/graph/badge.svg?branch=dev>
-[badge-doi]: <https://zenodo.org/badge/DOI/10.5281/zenodo.24725457.svg>
+[badge-docker]: <https://img.shields.io/docker/v/elixircloud/tes-authz?sort=semver&label=image&color=C39BD3>
 [badge-docs]: <https://img.shields.io/readthedocs/tes-authz>
+[badge-doi]: <https://zenodo.org/badge/DOI/10.5281/zenodo.24725457.svg>
+[badge-github-tag]: <https://img.shields.io/github/v/tag/elixir-cloud-aai/tes-authz?color=C39BD3>
 [badge-license]: <https://img.shields.io/badge/license-Apache%202.0-blue.svg>
-[badge-url-coverage]: <https://codecov.io/gh/elixir-cloud-aai/tes-authz?branch=dev>
 [badge-url-build-status]: <https://github.com/elixir-cloud-aai/tes-authz/actions/workflows/ci.yml?query=branch%3Adev>
-[badge-url-doi]: <https://doi.org/10.5281/zenodo.24725457>
+[badge-url-coverage]: <https://codecov.io/gh/elixir-cloud-aai/tes-authz?branch=dev>
+[badge-url-docker]: <https://hub.docker.com/r/elixircloud/tes-authz/tags>
 [badge-url-docs]: <https://tes-authz.readthedocs.io/en/latest/>
+[badge-url-doi]: <https://doi.org/10.5281/zenodo.24725457>
+[badge-url-github-tag]: <https://github.com/elixir-cloud-aai/tes-authz/releases>
 [badge-url-license]: <https://www.apache.org/licenses/LICENSE-2.0>
 [code-of-conduct]: <https://github.com/elixir-cloud-aai/.github/blob/main/CODE_OF_CONDUCT.md>
 [contributing]: <https://github.com/elixir-cloud-aai/.github/blob/main/CONTRIBUTING.md>
