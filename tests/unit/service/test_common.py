@@ -699,7 +699,7 @@ class _JsonServer:
                 """Keep the test output quiet."""
 
             def do_POST(self) -> None:
-                self.rfile.read(int(self.headers["Content-Length"]))
+                self.rfile.read(min(int(self.headers["Content-Length"]), common.MAX_BODY_BYTES))
                 self.send_response(status)
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()

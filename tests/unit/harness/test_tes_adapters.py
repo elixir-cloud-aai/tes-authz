@@ -24,6 +24,8 @@ from harness.engines import ENGINES, STUB
 from harness.oidc import AUDIENCE, CLIENT_ID
 from harness.tes import HookConfig, Identity, RequiredClaim
 from harness.tes.funnel import adapter as funnel
+from harness.tes.mock import adapter as mock
+from harness.tes.mock import server as mock_server
 from harness.tes.tesk import adapter as tesk
 from harness.tes.tesp import adapter as tesp
 
@@ -505,3 +507,65 @@ def test_waits_retry_refused_connections(fakes: Path) -> None:
         tesk._wait(url, seconds=0.3)
     with pytest.raises(RuntimeError, match="did not come up"):
         tesp._wait(url, "TESP", FakeProcess(), seconds=0.3)  # type: ignore[arg-type]
+
+
+# Mock TES (in process)
+
+
+@pytest.mark.parametrize(
+    ("config", "pdp", "claim_rule"),
+    [
+        (HookConfig(), None, (None, (), ())),
+        (HookConfig(decision_service="stub"), STUB.host_url, (None, (), ())),
+        (
+            HookConfig(decision_service="opa", required_claim=RULE),
+            ENGINES["opa"].host_url,
+            ("groups", ("g1",), ("urn:p:",)),
+        ),
+    ],
+    ids=["builtin", "stub", "engine"],
+)
+def test_mock_start_maps_the_configuration(
+    config: HookConfig, pdp: str | None, claim_rule: tuple[Any, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The hook configuration maps onto the mock TES's settings; a restart replaces the server."""
+    started: list[Any] = []
+    real_start = mock_server.start
+
+    def start(settings: mock_server.Settings) -> Any:
+        started.append(settings)
+        return real_start(settings)
+
+    monkeypatch.setattr(mock_server, "start", start)
+    adapter = mock.MockTes()
+    try:
+        url = adapter.start(config)
+        first = adapter._server
+        adapter.start(config)
+        assert adapter._server is not first
+    finally:
+        adapter.stop()
+    assert adapter._server is None
+    settings = started[0]
+    assert settings.pdp_url == pdp
+    assert (settings.rule_name, settings.rule_values, settings.rule_prefixes) == claim_rule
+    assert settings.issuers == (mock.ISSUER,)
+    assert url.endswith("/ga4gh/tes/v1")
+
+
+def test_mock_identity_mapping(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The mock TES gets JWTs; owners are ``sub``; fixtures name issuer and client."""
+    oidc = FakeOidc()
+    monkeypatch.setattr(mock, "OIDC", oidc)
+    assert mock.ADAPTER.token(ALICE) == "token-alice-jwt"
+    assert mock.ADAPTER.owner_id(ALICE) == "alice"
+    assert mock.ADAPTER.subject_fixtures(ALICE) == {"iss": mock.ISSUER, "client_id": CLIENT_ID}
+
+
+def test_tesp_hold_stops_accepting_once_closed() -> None:
+    """The stalled Pulsar's accept loop ends when its socket is closed."""
+    hold = tesp._Hold(_free_port())
+    hold._server.shutdown(socket.SHUT_RDWR)
+    hold._server.close()
+    hold._accept()
+    assert hold._held == []

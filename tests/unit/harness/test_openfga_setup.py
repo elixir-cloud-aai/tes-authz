@@ -62,7 +62,7 @@ class FakeOpenFga:
                 self._answer(200, {"status": "SERVING"})
 
             def do_POST(self) -> None:
-                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                body = json.loads(self.rfile.read(min(int(self.headers["Content-Length"]), 1024 * 1024)))
                 fake.calls.append(("POST", self.path, body))
                 if self.path == "/stores":
                     self._answer(201, {"id": "s1"})
