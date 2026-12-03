@@ -13,16 +13,19 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from typing import Any
 
 import jwt
 import pytest
 
+import issuer as issuer_module
 from harness.oidc import AUDIENCE, HOST_BASE, OIDC, OidcClient, default_claims, issuer_url
 from harness.tes import Identity
 from issuer import make_server
 from minijose import decode_unverified, verify_jwt
 
 from ..conftest import http
+from ..helpers.loopback import FakeMainServer
 
 
 @pytest.fixture(scope="module")
@@ -303,3 +306,108 @@ def test_compose_issuer(oidc):
     assert verify_jwt(token, oidc.jwks("a"), issuer_url("a"), AUDIENCE)["sub"] == "alice"
     network = OIDC.mint("alice", base="http://tes-authz-oidc:8080")
     assert network["iss"] == "http://tes-authz-oidc:8080/a"
+
+
+def test_retiring_the_active_key_activates_another(issuer: tuple[str, OidcClient]) -> None:
+    """Retiring the active key makes a remaining published key active; published kids can be chosen."""
+    base, client = issuer
+    old_kid = decode_unverified(client.mint("alice", base=base)["access_token"])[0]["kid"]
+    new_kid = client.rotate("a", keep_previous=True)
+    by_old = client.mint("alice", base=base, key=old_kid)["access_token"]
+    assert decode_unverified(by_old)[0]["kid"] == old_kid
+    client.retire(new_kid, "a")
+    assert decode_unverified(client.mint("alice", base=base)["access_token"])[0]["kid"] == old_kid
+
+
+def test_unpublished_key_is_reused(issuer: tuple[str, OidcClient]) -> None:
+    """The unpublished key is made once per issuer and then reused."""
+    base, client = issuer
+    first = client.mint("alice", base=base, key="unpublished")["kid"]
+    assert client.mint("alice", base=base, key="unpublished")["kid"] == first
+
+
+def test_unpublished_key_made_concurrently_is_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    """If another thread stored an unpublished key meanwhile, that key wins."""
+    state = issuer_module.State(["a"], key_bits=1024)
+    theirs, ours = issuer_module.generate_rsa_key(1024), issuer_module.generate_rsa_key(1024)
+
+    def generate(bits: int) -> Any:
+        state.issuers["a"].unpublished = theirs
+        return ours
+
+    monkeypatch.setattr(issuer_module, "generate_rsa_key", generate)
+    assert state.signing_key("a", "unpublished") is theirs
+
+
+def test_remembered_tokens_are_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Beyond ``MAX_TOKENS``, the oldest remembered token is forgotten."""
+    monkeypatch.setattr(issuer_module, "MAX_TOKENS", 1)
+    state = issuer_module.State(["a"], key_bits=1024)
+    record = issuer_module.TokenRecord("a", "alice", None, {})
+    state.remember("t1", record)
+    state.remember("t2", record)
+    assert state.lookup("t1") is None
+    assert state.lookup("t2") is record
+
+
+def test_non_numeric_exp_claim_is_kept(issuer: tuple[str, OidcClient]) -> None:
+    """A non-numeric ``exp`` override goes into the token as it is (to test TES refusals)."""
+    base, client = issuer
+    token = client.mint("alice", base=base, claims={"exp": "soon"})["access_token"]
+    assert decode_unverified(token)[1]["exp"] == "soon"
+
+
+def _post_control(base: str, data: bytes, length: int | None = None) -> tuple[int, Any]:
+    """POST raw bytes to the reset control endpoint.
+
+    Args:
+        base: The issuer's base URL.
+        data: The body.
+        length: The ``Content-Length`` to claim (default: that of ``data``).
+
+    Returns:
+        The status and the decoded body.
+    """
+    host, port = base.removeprefix("http://").split(":")
+    claimed = len(data) if length is None else length
+    head = f"POST /_control/reset HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: {claimed}\r\n\r\n"
+    with socket.create_connection((host, int(port)), timeout=10) as sock:
+        sock.sendall(head.encode() + data)
+        response = b""
+        while chunk := sock.recv(65536):
+            response += chunk
+    head_block, _, body = response.partition(b"\r\n\r\n")
+    return int(head_block.split()[1]), json.loads(body)
+
+
+def test_health_and_control_bodies(issuer: tuple[str, OidcClient]) -> None:
+    """Health answers; control bodies may be empty, but not too large or other than JSON."""
+    base, _ = issuer
+    assert http("GET", f"{base}/health") == (200, {"status": "ok"})
+    assert _post_control(base, b"") == (200, {"status": "reset"})
+    assert _post_control(base, b"{x") == (400, {"error": "body is not JSON"})
+    assert _post_control(base, b"", length=issuer_module.MAX_BODY_BYTES + 1) == (400, {"error": "body too large"})
+
+
+def test_main_serves_the_configured_issuers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``main`` serves the issuers, port and key size of the environment."""
+    calls = []
+
+    def fake_make_server(port: int, names: list[str], key_bits: int) -> tuple[FakeMainServer, None]:
+        calls.append((port, names, key_bits))
+        return FakeMainServer(calls, 9000), None
+
+    monkeypatch.setattr(issuer_module, "make_server", fake_make_server)
+    monkeypatch.setenv("OIDC_ISSUERS", " x, ,y ")
+    monkeypatch.setenv("OIDC_PORT", "9000")
+    monkeypatch.setenv("OIDC_KEY_BITS", "1024")
+    issuer_module.main()
+    assert calls == [(9000, ["x", "y"], 1024), "serving"]
+
+
+def test_token_for_explicit_userinfo(issuer: tuple[str, OidcClient]) -> None:
+    """Explicit userinfo claims replace the identity's."""
+    base, client = issuer
+    alice = Identity("alice", {"scope": "openid"}, {"e": ["u"]})
+    token = client.token_for(alice, base=base, userinfo={"other": 1})
+    assert json.loads(_userinfo(base, token)[2]) == {"sub": "alice", "other": 1}

@@ -20,13 +20,22 @@ guide][contributing] and mind our [code of conduct][code-of-conduct].
   uv run pre-commit run --all-files     # all hooks on all files (incl. the project rules below)
   uv run pre-commit run --all-files --hook-stage manual gitleaks-all  # secrets in the whole checkout
   make unit                             # tests without containers
-  make coverage                         # the same under coverage, with the report and coverage.xml (fails below fail_under in pyproject.toml)
+  make coverage                         # the same under coverage, with the report and coverage.xml (fails below 100%)
   make test                             # everything, with the services (needs Docker; pulls the images of docker-compose.yaml)
   make kubernetes                       # deployment/ on the current kubectl context (needs a disposable cluster, e.g. kind)
   make image                            # build the image of Dockerfile and test a container of it (needs Docker)
   uv run --isolated --only-group docs mkdocs build --strict  # these docs (leaves .venv as is); fails on warnings
   ```
 
+- The tests without containers cover all Python code (`service/`,
+  `harness/`, `scripts/`) completely; `make coverage` and CI fail below 100%.
+  New code comes with its tests. Code that drives external processes (the
+  TES adapters, the Kubernetes probe) is tested against fakes of their
+  commands (`tests/helpers/fake_commands.py`) and loopback servers
+  (`tests/helpers/loopback.py`); only a line that can't be reached is
+  excluded, with a comment saying why. "Without containers" means every test
+  not marked `services`: the in-process tests in `tests/integration/` run in
+  `make unit` and `make coverage` too and count towards the 100%.
 - Documentation lives in `docs/` (MkDocs Material, `mkdocs.yml`), published
   on Read the Docs from `.readthedocs.yaml`. Changes to behaviour,
   configuration or the workflow update the docs in the same pull request.

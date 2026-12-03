@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -141,3 +142,93 @@ def test_poiesis_url_stripping_matches_the_shared_cases():
     """Poiesis recorded exactly the shared URL stripping cases (spec §3.3)."""
     recorded = json.loads((ROOT / "harness" / "golden" / "poiesis" / "url-stripping.json").read_text())
     assert recorded == json.loads((ROOT / "harness" / "golden" / "url-stripping.json").read_text())
+
+
+REQUEST = {"subject": {"type": "user", "id": "u"}, "action": {"name": "GetTask"}, "resource": {"id": "t"}}
+"""A bare golden request (no ``request`` wrapper)."""
+
+
+@pytest.fixture
+def golden_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """Point the golden module at an empty tree under ``tmp_path``.
+
+    Returns:
+        The golden root (``<tmp>/harness/golden``), with an empty ``requests/``.
+    """
+    root = tmp_path / "harness" / "golden"
+    (root / "requests").mkdir(parents=True)
+    monkeypatch.setattr(golden, "SERVICE_ROOT", tmp_path)
+    monkeypatch.setattr(golden, "GOLDEN_ROOT", root)
+    monkeypatch.setattr(golden, "LOCAL_DIR", root / "requests")
+    monkeypatch.setattr(golden, "EXPECTATIONS", root / "expectations.json")
+    monkeypatch.delenv("TES_AUTHZ_GOLDEN_DIRS", raising=False)
+    return root
+
+
+def test_bare_requests_and_sidecar_expectations_load(golden_root: Path) -> None:
+    """Bare requests load; the sidecar fills expectations the file doesn't set; other JSON is skipped."""
+    requests = golden_root / "requests"
+    (requests / "bare.json").write_text(json.dumps(REQUEST))
+    (requests / "wrapped.json").write_text(
+        json.dumps({"request": REQUEST, "expect": {"a": {"decision": True}}, "case": 7, "description": "d"})
+    )
+    (requests / "list.json").write_text("[]")
+    (requests / "other.json").write_text('{"not": "a request"}')
+    (golden_root / "expectations.json").write_text(
+        json.dumps(
+            {"bare": {"a": {"decision": False}}, "wrapped": {"a": {"decision": False}, "b": {"decision": False}}}
+        )
+    )
+    cases = load_cases()
+    assert [(c.name, c.expect, c.case, c.description) for c in cases] == [
+        ("bare", {"a": False}, "", ""),
+        ("wrapped", {"a": True, "b": False}, "7", "d"),
+    ]
+    assert cases[0].request == REQUEST
+
+
+@pytest.mark.parametrize("value", [True, {}, {"decision": "true"}])
+def test_expectations_need_a_boolean_decision(golden_root: Path, value: Any) -> None:
+    """An expectation without a boolean ``decision`` is refused."""
+    (golden_root / "requests" / "case.json").write_text(json.dumps({"request": REQUEST, "expect": {"p": value}}))
+    with pytest.raises(ValueError, match="needs a boolean 'decision'"):
+        load_cases()
+
+
+def test_duplicate_case_names_are_refused(golden_root: Path) -> None:
+    """Two files that give the same case name are refused."""
+    (golden_root / "rec").mkdir()
+    (golden_root / "rec" / "x.json").write_text(json.dumps(REQUEST))
+    local = golden_root / "requests" / "harness" / "golden" / "rec"
+    local.mkdir(parents=True)
+    (local / "x.json").write_text(json.dumps(REQUEST))
+    with pytest.raises(ValueError, match="duplicate golden case 'harness/golden/rec/x'"):
+        load_cases()
+
+
+def test_instantiate_fills_and_drops_placeholders() -> None:
+    """Placeholders take their fixture values; ``None`` drops the key; unknown ones stay."""
+    template = {"a": "{{owner}}", "b": ["{{owner}}", 1, "{x}"], "c": "{{gone}}", "d": "{{unknown}}"}
+    assert golden.instantiate(template, {"owner": "u1", "gone": None}) == {
+        "a": "u1",
+        "b": ["u1", 1, "{x}"],
+        "d": "{{unknown}}",
+    }
+    assert template["a"] == "{{owner}}"
+
+
+@pytest.mark.parametrize(
+    ("expected", "actual", "differences"),
+    [
+        ({"a": 1, "b": [1, 2]}, {"a": 1, "b": [1, 2]}, []),
+        ({"a": 1}, {}, ["$.a: missing"]),
+        ({}, {"a": 1}, ["$.a: unexpected 1"]),
+        ({"a": [1]}, {"a": [1, 2]}, ["$.a: length 2 != 1"]),
+        ([1, {"x": 2}], [1, {"x": 3}], ["$[1].x: 3 != 2"]),
+        ({"t": golden.MASK}, {"t": "anything"}, []),
+        ("a", "b", ["$: 'b' != 'a'"]),
+    ],
+)
+def test_diff(expected: Any, actual: Any, differences: list[str]) -> None:
+    """The diff names missing, unexpected and different values by JSON path; masks match anything."""
+    assert golden.diff(expected, actual) == differences

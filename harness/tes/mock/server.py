@@ -358,7 +358,10 @@ class OidcAuth:
         if not isinstance(issuer, str) or issuer not in self.settings.issuers:
             raise UnauthorizedError
         claims: dict[str, Any] = {}
-        for refresh in (False, True):
+        # No branch to after the loop: the first pass breaks or (unless the
+        # key is unknown) raises, and the second pass, with refreshed keys,
+        # always breaks or raises, so the loop never runs out
+        for refresh in (False, True):  # pragma: no branch
             try:
                 claims = verify_jwt(token, self._jwks(issuer, refresh), issuer, self.settings.audience)
                 break
