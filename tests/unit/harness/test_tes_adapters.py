@@ -9,6 +9,7 @@ handling are tested without Funnel, TESK, TESP, Docker or Kubernetes.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import socket
 from collections.abc import Iterator
@@ -384,8 +385,10 @@ def test_tesp_start_holds_pulsar_and_stops(tesp_python: int, tmp_path: Path, mon
     finally:
         adapter.stop()
         if adapter._hold is not None:
-            # close() alone doesn't wake the thread blocked in accept()
-            adapter._hold._server.shutdown(socket.SHUT_RDWR)
+            # close() alone doesn't wake the thread blocked in accept() on
+            # Linux; BSD and macOS refuse to shut down a listening socket
+            with contextlib.suppress(OSError):
+                adapter._hold._server.shutdown(socket.SHUT_RDWR)
             adapter._hold._server.close()
             for connection in adapter._hold._held:
                 connection.close()
