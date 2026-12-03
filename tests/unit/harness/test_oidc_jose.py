@@ -14,6 +14,7 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 
+import minijose
 from minijose import (
     JoseError,
     UnknownKeyError,
@@ -174,3 +175,31 @@ def test_b64url():
     for bad in ("+/8", "AA==", None):
         with pytest.raises(JoseError):
             b64url_decode(bad)
+
+
+def test_b64url_refuses_impossible_lengths():
+    """Text whose length can't be base64 (one character too many) is refused."""
+    with pytest.raises(JoseError):
+        b64url_decode("A")
+
+
+def test_key_generation_retries_equal_primes(monkeypatch):
+    """Equal primes (vanishingly rare) are drawn again."""
+    real = minijose._random_prime
+    first = real(512)
+    primes = iter([first, first])
+
+    def random_prime(bits):
+        return next(primes, None) or real(bits)
+
+    monkeypatch.setattr(minijose, "_random_prime", random_prime)
+    key = generate_rsa_key(1024)
+    assert key.n.bit_length() >= 1023
+
+
+def test_encode_jwt_refuses_bad_algorithms(key):
+    """RS256 needs a key; algorithms other than RS256 and none are refused."""
+    with pytest.raises(ValueError, match="needs a key"):
+        encode_jwt(_claims(), None, "RS256")
+    with pytest.raises(ValueError, match="unsupported alg"):
+        encode_jwt(_claims(), key, "HS256")

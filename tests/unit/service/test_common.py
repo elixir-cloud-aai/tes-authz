@@ -7,7 +7,7 @@ import json
 import socket
 import threading
 from collections.abc import Iterator
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -18,6 +18,7 @@ import common
 import openfga_shim
 from harness.golden import load_cases
 
+from ...conftest import http
 from ...helpers.prefixes import MALFORMED_PREFIXES, PREFIX_FIELDS, with_prefixes
 from ...helpers.service_clients import MALFORMED_SERVICE_CLIENTS
 
@@ -568,3 +569,197 @@ def test_shim_replacement_ids_are_fresh_per_request(shim: tuple[str, int, list[d
     ids = [_request_ids(_post_raw(host, port, line)[1])[0] for line in (b"X-Request-ID: has space", b"", b"")]
     assert len(set(ids)) == len(ids)
     assert [f["X-Request-ID"] for f in forwarded] == [i.decode() for i in ids]
+
+
+@pytest.mark.parametrize("request_body", [None, [], "request"])
+def test_validate_rejects_non_objects(request_body: Any) -> None:
+    """A request that is not a JSON object is a contract error."""
+    with pytest.raises(common.ContractError, match="not a JSON object"):
+        common.validate_request(request_body)
+
+
+def test_validate_rejects_lone_surrogates() -> None:
+    """Strings that are not valid UTF-8 (lone surrogates) are a contract error."""
+    request = json.loads(json.dumps(VALID_REQUEST))
+    request["resource"]["id"] = "t\ud800"
+    with pytest.raises(common.ContractError, match="UTF-8"):
+        common.validate_request(request)
+
+
+def _shim_url(shim: tuple[str, int, list[dict[str, str]]]) -> str:
+    host, port, _ = shim
+    return f"http://{host}:{port}"
+
+
+@pytest.mark.parametrize(
+    ("path", "status", "body"),
+    [
+        ("/.well-known/authzen-configuration", 200, {}),
+        ("/health", 200, {"status": "ok"}),
+        ("/other", 404, {"error": "not found"}),
+    ],
+)
+def test_shim_get_endpoints(
+    shim: tuple[str, int, list[dict[str, str]]], path: str, status: int, body: dict[str, Any]
+) -> None:
+    """The shim serves its metadata and health check, and 404 elsewhere."""
+    assert http("GET", _shim_url(shim) + path) == (status, body)
+
+
+def test_shim_post_to_another_path_is_404(shim: tuple[str, int, list[dict[str, str]]]) -> None:
+    """Only the evaluation endpoint accepts POST."""
+    assert http("POST", _shim_url(shim) + "/access/v1/evaluations", VALID_REQUEST)[0] == 404
+
+
+def _raw_post(shim: tuple[str, int, list[dict[str, str]]], head: bytes, body: bytes = b"") -> bytes:
+    """Send a raw evaluation request and return the status line.
+
+    Args:
+        shim: The shim fixture.
+        head: The header lines after the request line, each ending in CRLF.
+        body: The request body.
+
+    Returns:
+        The status line.
+    """
+    host, port, _ = shim
+    request = b"POST /access/v1/evaluation HTTP/1.1\r\nHost: shim\r\nConnection: close\r\n" + head + b"\r\n" + body
+    with socket.create_connection((host, port), timeout=5) as sock:
+        sock.sendall(request)
+        response = b""
+        while chunk := sock.recv(65536):
+            response += chunk
+    return response.split(b"\r\n", 1)[0]
+
+
+@pytest.mark.parametrize(
+    ("head", "body", "status"),
+    [
+        (b"", b"", b"411"),
+        (b"Content-Length: 2\r\nTransfer-Encoding: chunked\r\n", b"{}", b"411"),
+        (b"Content-Length: x\r\n", b"", b"400"),
+        (b"Content-Length: -1\r\n", b"", b"400"),
+        (f"Content-Length: {common.MAX_BODY_BYTES + 1}\r\n".encode(), b"", b"400"),
+        (b"Content-Length: 3\r\n", b"{x}", b"400"),
+    ],
+    ids=["no-length", "chunked", "bad-length", "negative-length", "too-long", "not-json"],
+)
+def test_shim_refuses_malformed_bodies(
+    shim: tuple[str, int, list[dict[str, str]]], head: bytes, body: bytes, status: bytes
+) -> None:
+    """Bodies without a usable length, too long or not JSON are refused."""
+    assert status in _raw_post(shim, head, body)
+
+
+def test_shim_denies_contract_violations(shim: tuple[str, int, list[dict[str, str]]]) -> None:
+    """A request that breaks the profile is a deny, not an error; the engine isn't asked."""
+    _, _, forwarded = shim
+    assert http("POST", _shim_url(shim) + "/access/v1/evaluation", {"subject": {}}) == (200, {"decision": False})
+    assert forwarded == []
+
+
+@pytest.mark.parametrize(
+    ("error", "status", "body"),
+    [
+        (common.UpstreamError("down"), 502, {"error": "decision engine error"}),
+        (KeyError("bug"), 500, {"error": "shim error"}),
+    ],
+)
+def test_shim_maps_decision_errors(error: Exception, status: int, body: dict[str, str]) -> None:
+    """An engine failure is 502 (the TES fails closed); any other failure is 500."""
+
+    def decide(request: dict[str, Any], headers: dict[str, str]) -> bool:
+        raise error
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), common.make_handler(decide, {}))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{server.server_address[1]}/access/v1/evaluation"
+        assert http("POST", url, VALID_REQUEST) == (status, body)
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+class _JsonServer:
+    """A loopback server that answers every POST with a fixed status and body."""
+
+    def __init__(self, status: int, body: bytes) -> None:
+        """Start the server.
+
+        Args:
+            status: The status of every answer.
+            body: The body of every answer.
+        """
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+                """Keep the test output quiet."""
+
+            def do_POST(self) -> None:
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/"
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def close(self) -> None:
+        """Stop the server."""
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join()
+
+
+def test_post_json_returns_the_decoded_answer() -> None:
+    """A 2xx JSON answer is decoded; extra headers are sent."""
+    upstream = _JsonServer(200, b'{"result": true}')
+    try:
+        assert common.post_json(upstream.url, {}, 5, {"X-Request-ID": "r"}) == {"result": True}
+    finally:
+        upstream.close()
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "message"),
+    [(500, b"boom", "upstream status 500: boom"), (200, b"not json", "upstream failure")],
+)
+def test_post_json_raises_upstream_errors(status: int, body: bytes, message: str) -> None:
+    """Non-2xx statuses and non-JSON bodies become ``UpstreamError``."""
+    upstream = _JsonServer(status, body)
+    try:
+        with pytest.raises(common.UpstreamError, match=message):
+            common.post_json(upstream.url, {}, 5)
+    finally:
+        upstream.close()
+
+
+def test_post_json_raises_on_connection_errors() -> None:
+    """A refused connection becomes ``UpstreamError``."""
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    with pytest.raises(common.UpstreamError, match="upstream failure"):
+        common.post_json(f"http://127.0.0.1:{port}/", {}, 5)
+
+
+def test_serve_listens_on_all_interfaces(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``serve`` binds the given port on all interfaces and serves until stopped."""
+    calls: list[Any] = []
+
+    class FakeServer:
+        def __init__(self, address: tuple[str, int], handler: type) -> None:
+            calls.append(address)
+
+        def serve_forever(self) -> None:
+            calls.append("serving")
+
+    monkeypatch.setattr(common, "ThreadingHTTPServer", FakeServer)
+    common.serve(8080, lambda request, headers: True, {})
+    assert calls == [("0.0.0.0", 8080), "serving"]
