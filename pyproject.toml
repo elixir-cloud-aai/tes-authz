@@ -63,10 +63,11 @@ sigterm = true
 # `__init__.py` (e.g. `harness/openfga/`), at 0%
 include_namespace_packages = true
 exclude_also = ['if __name__ == "__main__":']
-# `make coverage` (also in CI) fails below this, after writing `coverage.xml`; Codecov's targets
-# are the same (`codecov.yml`). The coverage of the unit tests when it was
-# introduced, rounded down: raise it with tests, up to 100
-fail_under = 67
+# `make coverage` (also in CI) fails below 100%, after writing `coverage.xml`;
+# Codecov's targets are the same (`codecov.yml`). Exclude only lines that
+# can't be reached, with a comment saying why (`# pragma: no cover` or
+# `# pragma: no branch`)
+fail_under = 100
 
 [tool.ruff]
 line-length = 120

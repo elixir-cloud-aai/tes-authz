@@ -1,11 +1,11 @@
 # Codecov settings (https://docs.codecov.com/docs/codecov-yaml): the whole
-# code and the changes of each pull request must be covered at least as much
-# as `fail_under` in `pyproject.toml` requires; raise both together
+# code and the changes of each pull request must be covered completely, as
+# `fail_under` in `pyproject.toml` requires
 coverage:
   status:
     project:
       default:
-        target: 67%
+        target: 100%
     patch:
       default:
-        target: 67%
+        target: 100%
