@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import logging
 import socket
 import threading
 from collections.abc import Iterator
@@ -652,6 +653,46 @@ def test_shim_refuses_malformed_bodies(
     assert status in _raw_post(shim, head, body)
 
 
+FORGED_LINE = "INFO:tes-authz-shim:decision=True action=CancelTask resource=tes_task:t2 request_id=x"
+"""Text of a caller that looks like a line of the decision log."""
+
+
+@pytest.mark.parametrize(
+    ("resource_id", "logged"),
+    [
+        ("t1", '"t1"'),
+        (f"t1\r\n{FORGED_LINE}", rf'"t1\r\n{FORGED_LINE}"'),
+        ("t1\x85\u2028\x1b[2K", r'"t1\u0085\u2028\u001b[2K"'),
+        ("t1 request_id=x", '"t1 request_id=x"'),
+        ('t1" request_id=x', r'"t1\" request_id=x"'),
+    ],
+    ids=["plain", "line-break", "other-controls", "space", "quote"],
+)
+def test_shim_logs_a_decision_in_one_line(
+    shim: tuple[str, int, list[dict[str, str]]], caplog: pytest.LogCaptureFixture, resource_id: str, logged: str
+) -> None:
+    """A caller's resource ID can't add or split lines of the decision log; quotes mark where it ends."""
+    caplog.set_level(logging.INFO, logger="tes-authz-shim")
+    request = {**VALID_REQUEST, "resource": {"type": "tes_task", "id": resource_id}}
+    assert http("POST", _shim_url(shim) + "/access/v1/evaluation", request) == (200, {"decision": True})
+    assert len(caplog.text.splitlines()) == 1
+    assert caplog.messages[0].startswith(f"decision=True action=GetTask resource=tes_task:{logged} request_id=")
+
+
+def test_shim_escapes_control_characters_in_the_access_log(
+    shim: tuple[str, int, list[dict[str, str]]], caplog: pytest.LogCaptureFixture
+) -> None:
+    """A client's request line can't split the access log (level ``DEBUG``) either."""
+    caplog.set_level(logging.DEBUG, logger="tes-authz-shim")
+    host, port, _ = shim
+    with socket.create_connection((host, port), timeout=5) as sock:
+        sock.sendall(f"GET /\r{FORGED_LINE}\x0b HTTP/1.1\r\n\r\n".encode())
+        while sock.recv(65536):
+            pass
+    assert rf'"GET /\r{FORGED_LINE}\x0b HTTP/1.1" 400 -' in caplog.messages
+    assert len(caplog.text.splitlines()) == len(caplog.messages)
+
+
 def test_shim_denies_contract_violations(shim: tuple[str, int, list[dict[str, str]]]) -> None:
     """A request that breaks the profile is a deny, not an error; the engine isn't asked."""
     _, _, forwarded = shim
@@ -660,14 +701,16 @@ def test_shim_denies_contract_violations(shim: tuple[str, int, list[dict[str, st
 
 
 @pytest.mark.parametrize(
-    ("error", "status", "body"),
+    ("error", "status", "body", "logged"),
     [
-        (common.UpstreamError("down"), 502, {"error": "decision engine error"}),
-        (KeyError("bug"), 500, {"error": "shim error"}),
+        (common.UpstreamError(f"down\n{FORGED_LINE}"), 502, {"error": "decision engine error"}, "engine error: down"),
+        (RuntimeError(f"bug\n{FORGED_LINE}"), 500, {"error": "shim error"}, "RuntimeError: bug"),
     ],
 )
-def test_shim_maps_decision_errors(error: Exception, status: int, body: dict[str, str]) -> None:
-    """An engine failure is 502 (the TES fails closed); any other failure is 500."""
+def test_shim_maps_decision_errors(
+    caplog: pytest.LogCaptureFixture, error: Exception, status: int, body: dict[str, str], logged: str
+) -> None:
+    """An engine failure is 502 (the TES fails closed); any other failure is 500. Each logs one line."""
 
     def decide(request: dict[str, Any], headers: dict[str, str]) -> bool:
         raise error
@@ -678,6 +721,8 @@ def test_shim_maps_decision_errors(error: Exception, status: int, body: dict[str
     try:
         url = f"http://127.0.0.1:{server.server_address[1]}/access/v1/evaluation"
         assert http("POST", url, VALID_REQUEST) == (status, body)
+        assert rf"{logged}\n{FORGED_LINE}" in caplog.text
+        assert len(caplog.text.splitlines()) == 1
     finally:
         server.shutdown()
         server.server_close()
