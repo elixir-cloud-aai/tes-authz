@@ -48,6 +48,7 @@ Every engine sits behind the same AuthZEN endpoint, so a TES can't tell them apa
 - **Identifier encoding** (`encode_id`, `hash_id`): for engines with identifier limits.
 - **Fail closed**: an engine error gives `502`, which the TES turns into `503`.
 - **Request IDs** (`valid_request_id`): a client's `X-Request-ID` is echoed, logged and forwarded only if it is 1 to 128 characters of `A-Z`, `a-z`, `0-9`, `.`, `_` and `-`; otherwise, and when it is missing, the shim uses a fresh ID.
+- **Decision log**: one line per decision (level `INFO`), e.g. `decision=True action=GetTask resource=tes_task:"task-1" request_id=...`, or `deny (contract): ...` with the reason if the request fails the contract validation. The resource ID is a JSON string in ASCII: line breaks are escaped, and the quotes show where the ID ends. All other messages are one line too: control characters are escaped in engine errors, in the traceback of a shim error and in the access log (level `DEBUG`).
 
 The repository root holds the specification (`spec/`), the decision service that the image ships (`service/`), the conformance harness (`harness/`: TES adapters, mock OIDC issuer, stub, OpenFGA reference engine, golden requests), the Kubernetes manifest (`deployment/`), and `docs/`, `scripts/` and `tests/`.
 
