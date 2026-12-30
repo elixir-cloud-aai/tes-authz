@@ -21,6 +21,7 @@ from ..conftest import http
 ROOT = Path(__file__).resolve().parents[2]
 DOCKERFILE = ROOT / "Dockerfile"
 DOCKERIGNORE = ROOT / ".dockerignore"
+DEPENDABOT = ROOT / ".github" / "dependabot.yml"
 PINNED = re.compile(r"docker\.io/(?:library/)?(?P<name>[^:@]+):(?P<tag>[^@\s]+)@sha256:[0-9a-f]{64}")
 
 
@@ -54,6 +55,15 @@ def test_base_images_are_pinned_and_match_compose():
     compose = _compose_images()
     assert f"{opa['name']}:{opa['tag']}" == compose["opa"] + "-static", "bump with docker-compose.yaml"
     assert f"{python['name']}:{python['tag']}" == compose["opa-front"], "bump with docker-compose.yaml"
+
+
+def test_dependabot_rule_names_python_as_the_dockerfile_does():
+    """Dependabot takes an image's name from the Dockerfile, without the registry."""
+    _, python = _base_images()
+    name = python[0].partition(":")[0].removeprefix("docker.io/")
+    updates = yaml.safe_load(DEPENDABOT.read_text())["updates"]
+    [image] = [update for update in updates if (update["package-ecosystem"], update["directory"]) == ("docker", "/")]
+    assert name in [rule["dependency-name"] for rule in image["ignore"]]
 
 
 def test_image_runs_the_service_as_nobody_without_pip():

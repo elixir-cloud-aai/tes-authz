@@ -51,7 +51,8 @@ updates:
         patterns: ["*"]
   # Base images of the decision service image (`Dockerfile`: OPA's static
   # binary and Python), tag and digest together. Python is bumped within
-  # its minor version only, as for `docker-compose.yaml`. A new version (not only
+  # its minor version only, as for `docker-compose.yaml`; Dependabot names it
+  # as the `Dockerfile` does, without the registry. A new version (not only
   # a new digest) must also be set in `docker-compose.yaml`, in the same pull
   # request (`tests/e2e/test_image.py` fails until then)
   - package-ecosystem: docker
@@ -60,7 +61,7 @@ updates:
     schedule:
       interval: monthly
     ignore:
-      - dependency-name: python
+      - dependency-name: library/python
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       image:
