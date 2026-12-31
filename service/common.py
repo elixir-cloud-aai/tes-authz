@@ -23,6 +23,7 @@ import json
 import logging
 import os
 import re
+import traceback
 import urllib.error
 import urllib.request
 import uuid
@@ -361,6 +362,18 @@ def valid_request_id(value: str | None) -> str:
     return uuid.uuid4().hex
 
 
+def one_line(text: str) -> str:
+    """Escape line breaks and other control characters for the log.
+
+    Args:
+        text: Text that a client or an engine chose.
+
+    Returns:
+        The text in printable ASCII, escaped as in a Python string.
+    """
+    return text.encode("unicode_escape").decode("ascii")
+
+
 Decide = Callable[[dict[str, Any], dict[str, str]], bool]
 """A shim's decision function: request and forwarded headers to a decision."""
 
@@ -394,7 +407,7 @@ def make_handler(decide: Decide, metadata: dict[str, Any]) -> type[BaseHTTPReque
                 format: The format string.
                 *args: The format arguments.
             """
-            log.debug(format, *args)
+            log.debug("%s", one_line(format % args))
 
         def _send(self, status: int, body: Any, request_id: str | None = None) -> None:
             """Write a JSON response.
@@ -453,11 +466,12 @@ def make_handler(decide: Decide, metadata: dict[str, Any]) -> type[BaseHTTPReque
             try:
                 decision = decide(req, forward)
             except UpstreamError as exc:
-                log.warning("engine error: %s request_id=%s", exc, request_id)
+                log.warning("engine error: %s request_id=%s", one_line(str(exc)), request_id)
                 self._send(HTTPStatus.BAD_GATEWAY, {"error": "decision engine error"}, request_id)
                 return
             except Exception:
-                log.exception("shim error request_id=%s", request_id)
+                # Escaped, too: it can quote the engine, e.g. a bad status line
+                log.error("shim error: %s request_id=%s", one_line(traceback.format_exc()), request_id)
                 self._send(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "shim error"}, request_id)
                 return
             log.info(
@@ -465,7 +479,9 @@ def make_handler(decide: Decide, metadata: dict[str, Any]) -> type[BaseHTTPReque
                 decision,
                 req["action"]["name"],
                 req["resource"]["type"],
-                req["resource"]["id"],
+                # As a JSON string: the caller's ID could otherwise end the
+                # line and forge another decision
+                json.dumps(req["resource"]["id"]),
                 request_id,
             )
             self._send(HTTPStatus.OK, {"decision": decision}, request_id)
