@@ -18,9 +18,9 @@
 # image may have newer packages than its Python image. Accepted scan
 # findings are in `.trivyignore.yaml`.
 
-FROM docker.io/openpolicyagent/opa:1.23.0-static@sha256:5eda3af02ff7b2c5f12bbf893a5bdebfde3adb8d6338e7fcf1f37d90b819e88d AS opa
+FROM docker.io/openpolicyagent/opa:1.23.3-static@sha256:897ef5d4b6620fdefbf24cc2bcb82d1fddc66d0f89235f4ca723710b722323a2 AS opa
 
-FROM docker.io/library/python:3.13.18-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+FROM docker.io/library/python:3.15.3-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 
 # Install the Debian updates available at build time (e.g., from
 # `trixie-security`), which the pinned Python image gets only once upstream
