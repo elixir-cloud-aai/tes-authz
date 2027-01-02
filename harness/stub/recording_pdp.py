@@ -110,8 +110,10 @@ class State:
             for rule in self.script.get("rules", []):
                 match = rule.get("match", {})
                 if all(keys.get(key) == value for key, value in match.items()):
-                    return copy.deepcopy(rule["response"])
-            return copy.deepcopy(self.script.get("default", DEFAULT_RESPONSE))
+                    response: dict[str, Any] = copy.deepcopy(rule["response"])
+                    return response
+            default: dict[str, Any] = copy.deepcopy(self.script.get("default", DEFAULT_RESPONSE))
+            return default
 
 
 def request_keys(body: Any) -> dict[str, Any]:
